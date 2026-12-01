@@ -42,6 +42,7 @@ export interface Recipe {
   servings: number;
   ingredients: RecipeIngredient[];
   steps: string[];
+  notes?: string;          // short chef's note: why it fits the goals, swaps
   isSavedMeal: 0 | 1;      // saved meal = quick bundle w/o steps
   createdAt: number;
 }

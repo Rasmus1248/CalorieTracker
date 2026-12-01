@@ -4,11 +4,32 @@ import type { Recipe, Settings } from './types';
  * Recipe generator. Calls an LLM straight from the browser with the user's OWN API key (kept only in this device's
  * IndexedDB). Providers: Google Gemini (has a free tier) or Anthropic Claude (paid). Nutrient values are estimates.
  */
-const SYSTEM = `You are a recipe generator for a calorie tracker. Reply with ONLY a JSON object, no prose, no code fences:
-{"name":string,"servings":number,"ingredients":[{"name":string,"grams":number,"kcal":number,"protein":number,"fat":number,"carbs":number}],"steps":string[]}
-Rules: ingredient grams are raw weights; kcal/protein/fat/carbs are the TOTALS for that ingredient amount (protein/fat/carbs in grams). Use common, realistic nutrition values. Steps are short.`;
+const SYSTEM = `You are a nutrition-savvy home chef inside a calorie tracker. The user names a food or idea (e.g. "chicken and rice"). NEVER just explain how to cook that item. Always design ONE complete, healthy meal that tastes genuinely good:
+- A main protein, a carb source, plenty of vegetables, AND a sauce / dressing / seasoning that makes it delicious (herbs, spices, acid like lemon or vinegar, something savoury or creamy where it fits). Name the sauce and sides explicitly.
+- Whole, mostly unprocessed ingredients, sensible cooking methods (roast, grill, sauté with little oil, steam), realistic for a weeknight (about 15-40 minutes).
+- Fit the macro targets given in the request: aim within about 10% of the calorie target and at or above the protein target per serving. Add or scale ingredients (e.g. extra vegetables, a measured amount of oil) to hit the numbers rather than ignoring them.
+- If the user asks for a specific cuisine, style or ingredient, honour it. If they give no number of servings, use 1.
+Reply with ONLY a JSON object, no prose, no code fences:
+{"name":string,"servings":number,"notes":string,"ingredients":[{"name":string,"grams":number,"kcal":number,"protein":number,"fat":number,"carbs":number}],"steps":string[]}
+Rules: list EVERY ingredient including oil, sauce components and spices that add calories (grams are raw/as-added weights). kcal/protein/fat/carbs are the TOTALS for that ingredient amount (grams for macros), using common realistic nutrition values; the ingredient totals divided by servings must match the per-serving targets. "notes" is one or two short sentences on why it suits the goal and an easy swap. Steps are short, with times and temperatures.`;
 
-export interface GenOpts { settings: Settings; kcalPerServing?: number; proteinPerServing?: number }
+type Macros = { kcal: number; protein: number; fat: number; carbs: number };
+export interface GenOpts {
+  settings: Settings;
+  meal?: string; mealTarget?: Macros;       // the suggested amounts for the meal being planned
+  dayTarget?: Macros; dayRemaining?: Macros; // whole-day context
+  goal?: 'cut' | 'bulk' | 'maintain';
+}
+
+function context(o: GenOpts): string {
+  const m = (x: Macros) => `${Math.round(x.kcal)} kcal, ${Math.round(x.protein)} g protein, ${Math.round(x.fat)} g fat, ${Math.round(x.carbs)} g carbs`;
+  return [
+    o.goal && `Goal: ${o.goal === 'cut' ? 'cutting (fat loss), keep it satiating and high in protein and fibre' : o.goal === 'bulk' ? 'bulking (muscle gain), calorie-dense enough but still nutritious' : 'maintaining weight'}.`,
+    o.mealTarget && `Target for this ${o.meal ?? 'meal'}, PER SERVING: ${m(o.mealTarget)}.`,
+    o.dayTarget && `Daily targets: ${m(o.dayTarget)}.`,
+    o.dayRemaining && `Still available today: ${m(o.dayRemaining)}.`,
+  ].filter(Boolean).join('\n');
+}
 
 async function callGemini(prompt: string, s: Settings): Promise<string> {
   if (!s.geminiKey) throw new Error('Add your Gemini API key in Profile first (free at aistudio.google.com).');
@@ -54,15 +75,14 @@ async function callAnthropic(prompt: string, s: Settings): Promise<string> {
 export const hasRecipeKey = (s: Settings) => (s.recipeProvider === 'gemini' ? !!s.geminiKey : !!s.anthropicKey);
 
 export async function generateRecipe(prompt: string, o: GenOpts): Promise<Recipe> {
-  const goal = [o.kcalPerServing && `about ${Math.round(o.kcalPerServing)} kcal per serving`, o.proteinPerServing && `at least ${Math.round(o.proteinPerServing)} g protein per serving`].filter(Boolean).join(' and ');
-  const full = `${prompt}${goal ? `\nTarget: ${goal}.` : ''}`;
+  const full = `User request: ${prompt}\n${context(o)}`;
   const text = o.settings.recipeProvider === 'gemini' ? await callGemini(full, o.settings) : await callAnthropic(full, o.settings);
   let j: any;
   try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
   catch { throw new Error('The model replied in an unexpected format. Please try again.'); }
   if (!Array.isArray(j.ingredients) || !j.ingredients.length) throw new Error('The recipe came back without ingredients. Please try again.');
   return {
-    name: String(j.name), servings: Math.max(1, Number(j.servings) || 1), steps: (j.steps ?? []).map(String), isSavedMeal: 0, createdAt: Date.now(),
+    name: String(j.name), servings: Math.max(1, Number(j.servings) || 1), steps: (j.steps ?? []).map(String), notes: j.notes ? String(j.notes) : undefined, isSavedMeal: 0, createdAt: Date.now(),
     ingredients: j.ingredients.map((i: any) => ({ name: String(i.name), grams: Number(i.grams) || 0,
       nutrients: { kcal: Number(i.kcal) || 0, protein: Number(i.protein) || 0, fat: Number(i.fat) || 0, carbs: Number(i.carbs) || 0 } })),
   };
