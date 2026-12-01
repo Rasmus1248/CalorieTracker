@@ -1,35 +1,69 @@
-import type { Recipe } from './types';
+import type { Recipe, Settings } from './types';
 
 /**
- * Recipe generator. There is no free offline LLM, so this calls the Claude API directly from the browser with the
- * user's OWN API key (stored only in this device's IndexedDB). Nutrient values are the model's estimates.
+ * Recipe generator. Calls an LLM straight from the browser with the user's OWN API key (kept only in this device's
+ * IndexedDB). Providers: Google Gemini (has a free tier) or Anthropic Claude (paid). Nutrient values are estimates.
  */
-export async function generateRecipe(prompt: string, opts: { apiKey: string; model: string; kcalPerServing?: number; proteinPerServing?: number }): Promise<Recipe> {
-  if (!opts.apiKey) throw new Error('Add your Anthropic API key in Settings first.');
-  const sys = `You are a recipe generator for a calorie tracker. Reply with ONLY a JSON object, no prose, no code fences:
+const SYSTEM = `You are a recipe generator for a calorie tracker. Reply with ONLY a JSON object, no prose, no code fences:
 {"name":string,"servings":number,"ingredients":[{"name":string,"grams":number,"kcal":number,"protein":number,"fat":number,"carbs":number}],"steps":string[]}
 Rules: ingredient grams are raw weights; kcal/protein/fat/carbs are the TOTALS for that ingredient amount (protein/fat/carbs in grams). Use common, realistic nutrition values. Steps are short.`;
-  const goal = [opts.kcalPerServing && `about ${Math.round(opts.kcalPerServing)} kcal per serving`, opts.proteinPerServing && `at least ${Math.round(opts.proteinPerServing)} g protein per serving`].filter(Boolean).join(' and ');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+
+export interface GenOpts { settings: Settings; kcalPerServing?: number; proteinPerServing?: number }
+
+async function callGemini(prompt: string, s: Settings): Promise<string> {
+  if (!s.geminiKey) throw new Error('Add your Gemini API key in Profile first (free at aistudio.google.com).');
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.geminiModel)}:generateContent`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': opts.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: opts.model, max_tokens: 4000, system: sys, messages: [{ role: 'user', content: `${prompt}${goal ? `\nTarget: ${goal}.` : ''}` }] }),
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': s.geminiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4000, temperature: 0.8 },
+    }),
   });
   if (!r.ok) {
     const body = await r.text();
-    if (/credit balance/i.test(body)) throw new Error('Your Anthropic API account has no credit. Add a few dollars under Plans & Billing in the Anthropic Console (this is separate from a Claude chat subscription).');
+    if (r.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(body)) throw new Error('Gemini free limit reached for now (per-minute or per-day). Wait a bit and try again.');
+    if (/API key not valid|API_KEY_INVALID/i.test(body)) throw new Error('Gemini rejected the API key. Check that you copied the whole key in Profile.');
+    if (r.status === 404) throw new Error('Unknown Gemini model name. Check the Model field in Profile.');
+    throw new Error(`Gemini error ${r.status}: ${body.slice(0, 200)}`);
+  }
+  const j = await r.json();
+  const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
+  if (!text) throw new Error(j.promptFeedback?.blockReason ? `Gemini blocked the request (${j.promptFeedback.blockReason}).` : 'Gemini returned an empty reply. Please try again.');
+  return text;
+}
+
+async function callAnthropic(prompt: string, s: Settings): Promise<string> {
+  if (!s.anthropicKey) throw new Error('Add your Anthropic API key in Profile first.');
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': s.anthropicKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: s.recipeModel, max_tokens: 4000, system: SYSTEM, messages: [{ role: 'user', content: prompt }] }),
+  });
+  if (!r.ok) {
+    const body = await r.text();
+    if (/credit balance/i.test(body)) throw new Error('Your Anthropic API account has no credit. Add a few dollars under Plans & Billing in the Anthropic Console (separate from a Claude chat subscription), or switch to Gemini in Profile.');
     if (r.status === 401) throw new Error('The API key was rejected. Check that you copied the whole key in Profile.');
     if (r.status === 404) throw new Error('Unknown model name. Check the Model field in Profile.');
     throw new Error(`Claude API error ${r.status}: ${body.slice(0, 200)}`);
   }
-  const text: string = (await r.json()).content?.find((c: any) => c.type === 'text')?.text ?? '';
+  return (await r.json()).content?.find((c: any) => c.type === 'text')?.text ?? '';
+}
+
+export const hasRecipeKey = (s: Settings) => (s.recipeProvider === 'gemini' ? !!s.geminiKey : !!s.anthropicKey);
+
+export async function generateRecipe(prompt: string, o: GenOpts): Promise<Recipe> {
+  const goal = [o.kcalPerServing && `about ${Math.round(o.kcalPerServing)} kcal per serving`, o.proteinPerServing && `at least ${Math.round(o.proteinPerServing)} g protein per serving`].filter(Boolean).join(' and ');
+  const full = `${prompt}${goal ? `\nTarget: ${goal}.` : ''}`;
+  const text = o.settings.recipeProvider === 'gemini' ? await callGemini(full, o.settings) : await callAnthropic(full, o.settings);
   let j: any;
   try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
   catch { throw new Error('The model replied in an unexpected format. Please try again.'); }
   if (!Array.isArray(j.ingredients) || !j.ingredients.length) throw new Error('The recipe came back without ingredients. Please try again.');
   return {
     name: String(j.name), servings: Math.max(1, Number(j.servings) || 1), steps: (j.steps ?? []).map(String), isSavedMeal: 0, createdAt: Date.now(),
-    ingredients: (j.ingredients ?? []).map((i: any) => ({ name: String(i.name), grams: Number(i.grams) || 0,
+    ingredients: j.ingredients.map((i: any) => ({ name: String(i.name), grams: Number(i.grams) || 0,
       nutrients: { kcal: Number(i.kcal) || 0, protein: Number(i.protein) || 0, fat: Number(i.fat) || 0, carbs: Number(i.carbs) || 0 } })),
   };
 }

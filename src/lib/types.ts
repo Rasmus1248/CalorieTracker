@@ -62,6 +62,9 @@ export interface Settings {
   fatPct: number;          // 0.20 - 0.35 of kcal
   useAdaptive: boolean;
   usdaKey: string;
+  recipeProvider: 'gemini' | 'anthropic';
+  geminiKey: string;
+  geminiModel: string;
   anthropicKey: string;
-  recipeModel: string;
+  recipeModel: string;   // Anthropic model
 }

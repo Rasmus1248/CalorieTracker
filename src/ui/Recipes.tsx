@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { generateRecipe } from '../lib/recipeGen';
+import { generateRecipe, hasRecipeKey } from '../lib/recipeGen';
 import { logRecipe, mealForNow, recipePerServing } from '../lib/log';
 import { useSettings, useTargets } from './hooks';
 import type { Recipe } from '../lib/types';
@@ -19,7 +19,7 @@ export function RecipesPage({ date }: { date: string }) {
 
   const gen = async () => {
     setBusy(true); setErr('');
-    try { setDraft(await generateRecipe(prompt, { apiKey: s.anthropicKey, model: s.recipeModel, proteinPerServing: t ? t.targets.protein / 4 : undefined })); }
+    try { setDraft(await generateRecipe(prompt, { settings: s, proteinPerServing: t ? t.targets.protein / 4 : undefined })); }
     catch (e: any) { setErr(e.message ?? 'Failed'); }
     setBusy(false);
   };
@@ -47,8 +47,8 @@ export function RecipesPage({ date }: { date: string }) {
       <div className="card">
         <label style={{ marginTop: 0 }}>What would you like to eat?</label>
         <textarea rows={2} placeholder="e.g. high-protein vegetarian dinner with lentils, under 600 kcal" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-        <div className="row" style={{ marginTop: 10 }}><span className="mute small grow">{s.anthropicKey ? 'Uses your own Anthropic API key.' : 'Add an API key in Settings to enable.'}</span>
-          <button className="primary" disabled={busy || !prompt.trim() || !s.anthropicKey} onClick={gen}>{busy ? 'Cooking…' : 'Generate'}</button></div>
+        <div className="row" style={{ marginTop: 10 }}><span className="mute small grow">{hasRecipeKey(s) ? `Using ${s.recipeProvider === 'gemini' ? 'Google Gemini' : 'Anthropic Claude'} with your own key.` : 'Add an API key in Profile to enable.'}</span>
+          <button className="primary" disabled={busy || !prompt.trim() || !hasRecipeKey(s)} onClick={gen}>{busy ? 'Cooking…' : 'Generate'}</button></div>
         {err && <div className="err" style={{ marginTop: 8 }}>{err}</div>}
       </div>
       {draft && <View rc={draft} saved={false} />}

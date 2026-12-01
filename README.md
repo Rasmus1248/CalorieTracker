@@ -39,7 +39,7 @@ CSV export (log, weight, foods) is in Settings.
 - **USDA FoodData Central**: put `VITE_USDA_KEY=…` in a git-ignored `.env.local` (see `.env.example`) before building, or paste the key in Settings. Anything in a hosted build's env is visible to its visitors, so only host publicly with a key you're OK sharing.
 
 ## Recipe generator
-Uses the Claude API straight from the browser with **your own key** (stored only on-device). Nutrition is an AI estimate, flagged as such. This is the only feature needing internet + a key.
+Calls Google Gemini (free tier) or Anthropic Claude straight from the browser with **your own key** (stored only on-device); choose in Profile. Nutrition is an AI estimate, flagged as such. This is the only feature needing internet + a key.
 
 ## Hosting free on an iPhone (PWA)
 `.github/workflows/pages.yml` builds and deploys to GitHub Pages on every push to `main`

@@ -47,10 +47,20 @@ export function SettingsPage() {
 
       <h2>Recipe generator</h2>
       <div className="card">
-        <label style={{ marginTop: 0 }}>Anthropic API key</label>
-        <input type="password" value={s.anthropicKey} placeholder="sk-ant-…" onChange={(e) => up({ anthropicKey: e.target.value.trim() })} />
-        <label>Model</label><input value={s.recipeModel} onChange={(e) => up({ recipeModel: e.target.value.trim() })} />
-        <div className="mute small" style={{ marginTop: 6 }}>Stored only on this device. Requests go straight from your browser to Anthropic.</div>
+        <div className="seg">
+          <button className={s.recipeProvider === 'gemini' ? 'on' : ''} onClick={() => up({ recipeProvider: 'gemini' })}>Google Gemini (free tier)</button>
+          <button className={s.recipeProvider === 'anthropic' ? 'on' : ''} onClick={() => up({ recipeProvider: 'anthropic' })}>Anthropic Claude</button></div>
+        {s.recipeProvider === 'gemini' ? <>
+          <label>Gemini API key — free at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a></label>
+          <input type="password" value={s.geminiKey} placeholder="AIza…" onChange={(e) => up({ geminiKey: e.target.value.trim() })} />
+          <label>Model</label><input value={s.geminiModel} onChange={(e) => up({ geminiModel: e.target.value.trim() })} />
+          <div className="mute small" style={{ marginTop: 6 }}>On Google's free tier, prompts may be used to improve its products. Only your recipe request is sent, never your profile or log. Free limits are per minute and per day.</div>
+        </> : <>
+          <label>Anthropic API key (paid; needs credit in the Anthropic Console)</label>
+          <input type="password" value={s.anthropicKey} placeholder="sk-ant-…" onChange={(e) => up({ anthropicKey: e.target.value.trim() })} />
+          <label>Model</label><input value={s.recipeModel} onChange={(e) => up({ recipeModel: e.target.value.trim() })} />
+        </>}
+        <div className="mute small" style={{ marginTop: 6 }}>Keys are stored only on this device. Requests go straight from your browser to the provider.</div>
       </div>
 
       <h2>Your data</h2>
