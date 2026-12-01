@@ -15,7 +15,13 @@ Rules: ingredient grams are raw weights; kcal/protein/fat/carbs are the TOTALS f
     headers: { 'content-type': 'application/json', 'x-api-key': opts.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify({ model: opts.model, max_tokens: 4000, system: sys, messages: [{ role: 'user', content: `${prompt}${goal ? `\nTarget: ${goal}.` : ''}` }] }),
   });
-  if (!r.ok) throw new Error(`Claude API error ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) {
+    const body = await r.text();
+    if (/credit balance/i.test(body)) throw new Error('Your Anthropic API account has no credit. Add a few dollars under Plans & Billing in the Anthropic Console (this is separate from a Claude chat subscription).');
+    if (r.status === 401) throw new Error('The API key was rejected. Check that you copied the whole key in Profile.');
+    if (r.status === 404) throw new Error('Unknown model name. Check the Model field in Profile.');
+    throw new Error(`Claude API error ${r.status}: ${body.slice(0, 200)}`);
+  }
   const text: string = (await r.json()).content?.find((c: any) => c.type === 'text')?.text ?? '';
   let j: any;
   try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
