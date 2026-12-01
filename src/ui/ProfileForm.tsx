@@ -17,7 +17,7 @@ export function ProfileForm({ initial, onDone, submitLabel, intro }: { initial: 
   const goalKg = parseFloat(goal.replace(',', '.')) || (weightKg || 0);
   const set = (p: Partial<Settings>) => setV({ ...v, ...p });
   const goalDate = addDays(today(), weeks * 7);
-  const valid = weightKg > 25 && weightKg < 400 && v.heightCm > 100 && v.age >= 14 && goalKg > 25;
+  const valid = v.activity >= 1.2 && v.activity <= 2.4 && weightKg > 25 && weightKg < 400 && v.heightCm > 100 && v.age >= 14 && goalKg > 25;
   const tdee = valid ? formulaTdee(v, weightKg) : 0;
   const plan = valid ? goalPlan({ currentKg: weightKg, goalKg, goalDate, today: today(), tdee, sex: v.sex }) : null;
 
@@ -46,7 +46,15 @@ export function ProfileForm({ initial, onDone, submitLabel, intro }: { initial: 
           <div><label>Weight (kg)</label><input inputMode="decimal" placeholder={wPlaceholder} value={w} onChange={(e) => setW(e.target.value)} /></div>
         </div>
         <label>Training frequency</label>
-        <select value={v.activity} onChange={(e) => set({ activity: parseFloat(e.target.value) })}>{ACTIVITY.map((a) => <option key={a.f} value={a.f}>{a.label.split(' (')[0]} · {a.label.match(/\((.*)\)/)?.[1]}</option>)}</select>
+        <select value={ACTIVITY.some((a) => a.f === v.activity) ? v.activity : 'custom'} onChange={(e) => e.target.value !== 'custom' && set({ activity: parseFloat(e.target.value) })}>
+          {ACTIVITY.map((a) => <option key={a.f} value={a.f}>{a.label.split(' (')[0]} · {a.label.match(/\((.*)\)/)?.[1]}</option>)}
+          <option value="custom">Custom</option>
+        </select>
+        <label>Activity coefficient (f) — adjust to fit your real results</label>
+        <div className="row"><input type="number" inputMode="decimal" step="0.025" min="1.2" max="2.4" value={v.activity}
+          onChange={(e) => set({ activity: parseFloat(e.target.value) || 0 })} />
+          <span className="mute small" style={{ whiteSpace: 'nowrap' }}>TDEE = BMR × f</span></div>
+        {(v.activity < 1.2 || v.activity > 2.4) && <div className="err">Use a value between 1.2 and 2.4.</div>}
       </div>
 
       <div className="card">
