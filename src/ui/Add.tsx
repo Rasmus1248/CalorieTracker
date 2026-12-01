@@ -4,7 +4,8 @@ import { db } from '../lib/db';
 import { per100gToTotal } from '../lib/calc';
 import { UNIT_G, gramsFor, logFood, logRecipe, recipePerServing } from '../lib/log';
 import { lookupBarcode, saveFood, searchLocal, searchOff, searchUsda } from '../lib/sources';
-import { useSettings } from './hooks';
+import { useDayEntries, useSettings, useTargets } from './hooks';
+import { sumNutrients } from '../lib/calc';
 import { Scanner } from './Scanner';
 import type { Food, Meal, Recipe } from '../lib/types';
 
@@ -22,6 +23,10 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const settings = useSettings();
+  const tg = useTargets();
+  const dayEntries = useDayEntries(date);
+  const got = sumNutrients(dayEntries.filter((e) => e.meal === meal).map((e) => e.nutrients));
+  const sug = tg?.meals[meal];
   const timer = useRef<number | undefined>(undefined);
 
   const favs = useLiveQuery(() => db.foods.where('favourite').equals(1).toArray(), [], []);
@@ -61,7 +66,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
     <div className="item row">
       <div className="grow" onClick={() => (quick ? quickLog(f) : pick(f))} style={{ cursor: 'pointer' }}>
         <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}{f.brand ? <span className="mute"> · {f.brand}</span> : null}</div>
-        <div className="mute small">{r(f.per100g.kcal)} kcal/100 g · P {r(f.per100g.protein)}{f.lastPortion ? ` · last: ${f.lastPortion.qty} ${f.lastPortion.unit}` : ''}</div>
+        <div className="mute small">{f.source === 'nevo' ? 'NEVO · ' : f.source === 'off' ? 'OFF · ' : f.source === 'usda' ? 'USDA · ' : ''}{r(f.per100g.kcal)} kcal/100 g · P {r(f.per100g.protein)}{f.lastPortion ? ` · last: ${f.lastPortion.qty} ${f.lastPortion.unit}` : ''}</div>
       </div>
       {f.id && <button className="ghost" aria-label="favourite" onClick={() => db.foods.update(f.id!, { favourite: f.favourite ? 0 : 1 })}>{f.favourite ? '★' : '☆'}</button>}
       <button className="ghost" onClick={() => pick(f)} aria-label="choose portion">✎</button>
@@ -74,6 +79,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
         <button className="ghost" onClick={onClose}>‹ Done</button>
         <select value={meal} onChange={(e) => setMeal(e.target.value as Meal)} style={{ width: 'auto', marginLeft: 'auto' }}>{MEALS.map((m) => <option key={m}>{m}</option>)}</select>
       </div>
+      {sug && <div className="suggest"><b style={{ textTransform: 'capitalize' }}>{meal}</b>: {r(Math.max(0, sug.kcal - got.kcal))} kcal left · {r(Math.max(0, sug.protein - got.protein))} g protein left <span className="mute">(suggested {r(sug.kcal)} kcal · P {r(sug.protein)} · F {r(sug.fat)} · C {r(sug.carbs)})</span></div>}
       {mode === 'search' && <>
         <div className="row" style={{ margin: '10px 0' }}>
           <input autoFocus type="search" placeholder="Search foods…" value={q} onChange={(e) => setQ(e.target.value)} />

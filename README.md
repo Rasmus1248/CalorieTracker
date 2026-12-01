@@ -9,6 +9,12 @@ npm test         # calculation tests
 npm run build    # production build (service worker included) -> dist/
 ```
 
+## Profile & goals
+First launch asks for sex, age, height, weight, training frequency and a **goal weight + timeframe**. Required calories are
+`TDEE + (goal − current) × 7700 / days left`, recomputed from your current weight trend every day, so cutting lowers and bulking raises targets.
+Pace is limited to 1 %/week body weight when cutting (never below 1500/1200 kcal) and 0.5 %/week when bulking, with a realistic date shown.
+Daily targets are split into suggested amounts per meal (editable % in Profile). Past days are one tap away in the calendar bar on Today.
+
 ## Fast logging
 - **Recent / favourite foods log with one tap** using the last portion you used (Undo toast, ✎ to change the portion).
 - Search is local-first and instant; online search (Open Food Facts, USDA) only runs when you press the button.
@@ -29,8 +35,8 @@ CSV export (log, weight, foods) is in Settings.
 
 ## Food data & licences
 - **Open Food Facts** (ODbL): attribution shown in Settings; share-alike applies to databases derived from it. Product lookups are cached; search is throttled to < 10/min.
-- **NEVO (RIVM)**: import the file you download from nevo-online.rivm.nl in Settings → *Import NEVO*. Nothing is bundled; the column mapper expects name + kcal (+ protein/fat/carbs) per 100 g. Credit is shown in the app.
-- **USDA FoodData Central**: paste your free API key in Settings.
+- **NEVO 2025/9.0 (RIVM)**: bundled as `public/nevo.json` (2,328 foods, values unchanged, built by `scripts/build_nevo.py` from the official CSV) and loaded into IndexedDB on first run. Licence: use unchanged, show the reference *"Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven and other data sources"* (shown in Settings), never charge for it.
+- **USDA FoodData Central**: put `VITE_USDA_KEY=…` in a git-ignored `.env.local` (see `.env.example`) before building, or paste the key in Settings. Anything in a hosted build's env is visible to its visitors, so only host publicly with a key you're OK sharing.
 
 ## Recipe generator
 Uses the Claude API straight from the browser with **your own key** (stored only on-device). Nutrition is an AI estimate, flagged as such. This is the only feature needing internet + a key.

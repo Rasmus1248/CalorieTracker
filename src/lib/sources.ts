@@ -94,6 +94,22 @@ export async function importNevo(text: string): Promise<number> {
   return foods.length;
 }
 
+/**
+ * Bundled NEVO 2025/9.0 (RIVM), public/nevo.json built by scripts/build_nevo.py. Values are unchanged, as the licence requires.
+ * Loaded into IndexedDB once so it is searchable offline. 100 ml items get an 'ml' portion (1 ml ≈ 1 g).
+ */
+export const NEVO_CREDIT = 'Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven and other data sources';
+export async function ensureNevo(): Promise<void> {
+  if (await db.foods.filter((f) => f.source === 'nevo').first()) return;
+  const r = await fetch(`${import.meta.env.BASE_URL}nevo.json`);
+  if (!r.ok) return;
+  const rows: [string, string, string, string, number, number, number, number, number][] = await r.json();
+  await db.foods.bulkAdd(rows.map(([code, nl, en, , kcal, protein, fat, carbs, ml]): Food => ({
+    ...blank(), name: nl, altName: en, source: 'nevo', sourceId: code, per100g: { kcal, protein, fat, carbs },
+    servings: ml ? [{ label: 'ml', grams: 1 }] : [],
+  })));
+}
+
 /** Save an external food locally (so it is cached, offline-searchable, and has an id for the log). */
 export async function saveFood(f: Food): Promise<Food> {
   if (f.id) return f;
@@ -109,8 +125,8 @@ export async function saveFood(f: Food): Promise<Food> {
 export async function searchLocal(q: string, limit = 30): Promise<Food[]> {
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
-  const hits = await db.foods.filter((f) => { const s = `${f.name} ${f.brand ?? ''}`.toLowerCase(); return terms.every((t) => s.includes(t)); }).toArray();
-  const rank = (f: Food) => (f.favourite ? -1e13 : 0) - (f.lastUsed ?? 0) + f.name.length * 1e6 - f.useCount * 1e7;
+  const hits = await db.foods.filter((f) => { const s = `${f.name} ${f.altName ?? ''} ${f.brand ?? ''}`.toLowerCase(); return terms.every((t) => s.includes(t)); }).toArray();
+  const rank = (f: Food) => (f.name.toLowerCase().startsWith(terms[0]) ? -1e9 : 0) + (f.favourite ? -1e13 : 0) - (f.lastUsed ?? 0) + f.name.length * 1e6 - f.useCount * 1e7;
   return hits.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
 }
 

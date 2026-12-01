@@ -1,4 +1,4 @@
-import type { Nutrients, Settings, WeightEntry } from './types';
+import type { Meal, Nutrients, Settings, WeightEntry } from './types';
 
 export const ACTIVITY = [
   { label: 'Lightly active (1–3 days/week)', f: 1.375 },
@@ -88,3 +88,45 @@ export function adaptiveTdee(
   const confidence = Math.min(1, (days.length - 6) / 15);
   return { ...base, tdee: confidence * observed + (1 - confidence) * formula, observed, confidence, avgIntake };
 }
+
+// ---------- weight goal planning (cut / bulk / maintain) ----------
+export interface GoalPlan {
+  mode: 'cut' | 'bulk' | 'maintain';
+  kgToGo: number;           // signed: negative = lose
+  daysLeft: number;
+  requestedDelta: number;   // kcal/day needed to hit the date exactly (signed)
+  deltaKcal: number;        // kcal/day actually applied after safety limits (signed)
+  weeklyKg: number;         // expected change per week at deltaKcal (signed)
+  capped: boolean;          // the goal date is too aggressive; pace was limited
+  realisticDate: string | null; // when you'd arrive at the capped pace
+}
+
+/** Max safe pace: cutting ≤ 1 % body weight/week, bulking ≤ 0.5 %/week, and never below a minimum intake. */
+export function goalPlan(o: { currentKg: number; goalKg: number; goalDate: string; today: string; tdee: number; sex: 'male' | 'female' }): GoalPlan {
+  const kgToGo = o.goalKg - o.currentKg;
+  const daysLeft = o.goalDate ? Math.max(0, daysBetween(o.today, o.goalDate)) : 0;
+  if (Math.abs(kgToGo) < 0.25 || !o.goalDate) {
+    return { mode: 'maintain', kgToGo, daysLeft, requestedDelta: 0, deltaKcal: 0, weeklyKg: 0, capped: false, realisticDate: null };
+  }
+  const cut = kgToGo < 0;
+  const requested = (kgToGo * KCAL_PER_KG) / Math.max(1, daysLeft);
+  const minIntake = o.sex === 'male' ? 1500 : 1200;
+  const cap = cut ? Math.max(0, Math.min((0.01 * o.currentKg * KCAL_PER_KG) / 7, o.tdee - minIntake)) : (0.005 * o.currentKg * KCAL_PER_KG) / 7;
+  const mag = Math.min(Math.abs(requested), cap);
+  const delta = (cut ? -1 : 1) * mag;
+  const capped = Math.abs(requested) > cap + 0.5;
+  const realisticDate = capped && mag > 0 ? addDays(o.today, Math.ceil((Math.abs(kgToGo) * KCAL_PER_KG) / mag)) : null;
+  return { mode: cut ? 'cut' : 'bulk', kgToGo, daysLeft, requestedDelta: requested, deltaKcal: delta, weeklyKg: (delta * 7) / KCAL_PER_KG, capped, realisticDate };
+}
+
+/** Split daily targets over meals; shares are normalised so they always add up to 100 %. */
+export function mealTargets(daily: MacroTotals, split: Record<Meal, number>): Record<Meal, MacroTotals> {
+  const total = Object.values(split).reduce((a, b) => a + b, 0) || 1;
+  const out = {} as Record<Meal, MacroTotals>;
+  (Object.keys(split) as Meal[]).forEach((m) => {
+    const f = split[m] / total;
+    out[m] = { kcal: daily.kcal * f, protein: daily.protein * f, fat: daily.fat * f, carbs: daily.carbs * f };
+  });
+  return out;
+}
+type MacroTotals = { kcal: number; protein: number; fat: number; carbs: number };

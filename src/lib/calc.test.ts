@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
+import { goalPlan, mealTargets, formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
 
 describe('formulaTdee', () => {
   it('matches the spec formula for men and women', () => {
@@ -31,5 +31,30 @@ describe('weight trend', () => {
   });
   it('falls back to formula with too little data', () => {
     expect(adaptiveTdee(ws.slice(0, 3), { '2026-01-01': 2000 }, 2500, '2026-01-03').tdee).toBe(2500);
+  });
+});
+
+describe('goalPlan', () => {
+  const base = { today: '2026-01-01', tdee: 2600, sex: 'male' as const };
+  it('cutting lowers calories, bulking raises them', () => {
+    const cut = goalPlan({ ...base, currentKg: 85, goalKg: 80, goalDate: '2026-03-27' }); // 5 kg in 85 d
+    const bulk = goalPlan({ ...base, currentKg: 70, goalKg: 73, goalDate: '2026-05-21' });
+    expect(cut.mode).toBe('cut'); expect(cut.deltaKcal).toBeLessThan(0); expect(cut.deltaKcal).toBeCloseTo(-(5 * 7700) / 85, 0);
+    expect(bulk.mode).toBe('bulk'); expect(bulk.deltaKcal).toBeGreaterThan(0);
+  });
+  it('limits an unrealistic deadline and gives a realistic date', () => {
+    const p = goalPlan({ ...base, currentKg: 85, goalKg: 75, goalDate: '2026-01-15' });
+    expect(p.capped).toBe(true); expect(p.deltaKcal).toBeCloseTo(-(0.01 * 85 * 7700) / 7, 0); expect(p.realisticDate! > '2026-01-15').toBe(true);
+  });
+  it('never drops below a minimum intake', () => {
+    const p = goalPlan({ ...base, tdee: 1700, currentKg: 85, goalKg: 75, goalDate: '2026-01-15' });
+    expect(1700 + p.deltaKcal).toBeGreaterThanOrEqual(1500);
+  });
+  it('maintains when at goal', () => expect(goalPlan({ ...base, currentKg: 80, goalKg: 80.1, goalDate: '2026-03-01' }).deltaKcal).toBe(0));
+});
+describe('mealTargets', () => {
+  it('splits and normalises', () => {
+    const m = mealTargets({ kcal: 2000, protein: 150, fat: 60, carbs: 200 }, { breakfast: 1, lunch: 1, dinner: 2, snack: 0 });
+    expect(m.dinner.kcal).toBe(1000); expect(m.breakfast.protein).toBe(37.5);
   });
 });

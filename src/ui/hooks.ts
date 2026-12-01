@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSettings, DEFAULT_SETTINGS } from '../lib/db';
-import { adaptiveTdee, addDays, formulaTdee, macroTargets, movingAverage, today, sumNutrients } from '../lib/calc';
+import { adaptiveTdee, addDays, formulaTdee, goalPlan, macroTargets, mealTargets, movingAverage, today, sumNutrients } from '../lib/calc';
 
 export const useSettings = () => useLiveQuery(getSettings, [], DEFAULT_SETTINGS);
 
@@ -20,8 +20,11 @@ export function useTargets() {
   data.entries.forEach((e) => (intake[e.date] = (intake[e.date] ?? 0) + e.nutrients.kcal));
   const adaptive = adaptiveTdee(data.weights, intake, formula, today());
   const tdee = s.useAdaptive ? adaptive.tdee : formula;
-  const targets = macroTargets(tdee + s.goalKcalDelta, weightKg, s.proteinPerKg, s.fatPct);
-  return { targets, tdee, formula, adaptive, weightKg, hasWeight: avgs.length > 0, settings: s };
+  // Recomputed from the CURRENT weight trend + days left, so the plan self-corrects as you progress.
+  const plan = goalPlan({ currentKg: weightKg, goalKg: s.goalWeightKg, goalDate: s.goalDate, today: today(), tdee, sex: s.sex });
+  const targets = macroTargets(tdee + plan.deltaKcal, weightKg, s.proteinPerKg, s.fatPct);
+  const meals = mealTargets(targets, s.mealSplit);
+  return { targets, meals, plan, tdee, formula, adaptive, weightKg, hasWeight: avgs.length > 0, settings: s };
 }
 
 export const useDayEntries = (date: string) => useLiveQuery(() => db.entries.where('date').equals(date).sortBy('createdAt'), [date], []);

@@ -7,6 +7,7 @@ export type Serving = { label: string; grams: number };
 export interface Food {
   id?: number;
   name: string;
+  altName?: string;        // second language name (NEVO English name) for search
   brand?: string;
   barcode?: string;
   source: Source;
@@ -52,7 +53,11 @@ export interface Settings {
   id: 'main';
   sex: Sex; age: number; heightCm: number;
   activity: number;        // multiplier f
-  goalKcalDelta: number;   // + surplus / - deficit applied to TDEE
+  name: string;
+  profileDone: boolean;
+  goalWeightKg: number;    // equals current weight => maintain
+  goalDate: string;        // YYYY-MM-DD, when you want to reach goalWeightKg
+  mealSplit: Record<Meal, number>; // share of daily targets per meal (normalised on use)
   proteinPerKg: number;    // 1.6 - 2.2
   fatPct: number;          // 0.20 - 0.35 of kcal
   useAdaptive: boolean;
