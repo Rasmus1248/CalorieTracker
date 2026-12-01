@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { downloadBackup, isPersisted, requestPersistence, restoreBackup } from '../lib/backup';
 import { saveSettings } from '../lib/db';
 import { exportCsv } from '../lib/csv';
 import { NEVO_CREDIT } from '../lib/sources';
@@ -9,6 +10,10 @@ import type { Meal, Settings } from '../lib/types';
 export function SettingsPage() {
   const s = useSettings(); const t = useTargets();
   const [editing, setEditing] = useState(false);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { isPersisted().then(setPersisted); }, []);
+  const last = Number(localStorage.getItem('lastBackup') || 0);
   const up = (p: Partial<Settings>) => saveSettings({ ...s, ...p });
   if (editing) return <><h1 style={{ marginTop: 16 }}>Edit profile & goal</h1><ProfileForm key="edit" initial={s} submitLabel="Save" onDone={() => setEditing(false)} /></>;
   const total = Object.values(s.mealSplit).reduce((a, b) => a + b, 0) || 1;
@@ -46,6 +51,19 @@ export function SettingsPage() {
         <input type="password" value={s.anthropicKey} placeholder="sk-ant-…" onChange={(e) => up({ anthropicKey: e.target.value.trim() })} />
         <label>Model</label><input value={s.recipeModel} onChange={(e) => up({ recipeModel: e.target.value.trim() })} />
         <div className="mute small" style={{ marginTop: 6 }}>Stored only on this device. Requests go straight from your browser to Anthropic.</div>
+      </div>
+
+      <h2>Your data</h2>
+      <div className="card">
+        <div className="small">Stored on this device. {persisted ? '✅ Protected from automatic clean-up.' : <>⚠️ Not marked as protected. <button className="ghost" onClick={async () => setPersisted(await requestPersistence())}>Protect now</button> On iPhone, add the app to your Home Screen first.</>}</div>
+        <div className="mute small" style={{ marginTop: 6 }}>Last backup: {last ? new Date(last).toLocaleDateString() : 'never'}. Save a backup to Files/iCloud now and then. It's your safety net.</div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="primary" onClick={downloadBackup}>Save backup</button>
+          <label className="btn" style={{ margin: 0, color: 'var(--ink)', fontSize: '1rem' }}>Restore<input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f || !confirm('Restoring replaces ALL data on this device. Continue?')) return;
+            try { setMsg(await restoreBackup(await f.text())); } catch (er: any) { setMsg(er.message); }
+          }} /></label></div>
+        {msg && <div className="small" style={{ marginTop: 8 }}>{msg}</div>}
       </div>
 
       <h2>Export</h2>

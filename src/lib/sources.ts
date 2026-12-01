@@ -100,11 +100,12 @@ export async function importNevo(text: string): Promise<number> {
  */
 export const NEVO_CREDIT = 'Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven and other data sources';
 export async function ensureNevo(): Promise<void> {
-  if (await db.foods.filter((f) => f.source === 'nevo').first()) return;
+  const have = new Set((await db.foods.filter((f) => f.source === 'nevo').toArray()).map((f) => f.sourceId));
+  if (have.size >= 2300) return;
   const r = await fetch(`${import.meta.env.BASE_URL}nevo.json`);
   if (!r.ok) return;
   const rows: [string, string, string, string, number, number, number, number, number][] = await r.json();
-  await db.foods.bulkAdd(rows.map(([code, nl, en, , kcal, protein, fat, carbs, ml]): Food => ({
+  await db.foods.bulkAdd(rows.filter((x) => !have.has(x[0])).map(([code, nl, en, , kcal, protein, fat, carbs, ml]): Food => ({
     ...blank(), name: nl, altName: en, source: 'nevo', sourceId: code, per100g: { kcal, protein, fat, carbs },
     servings: ml ? [{ label: 'ml', grams: 1 }] : [],
   })));

@@ -8,6 +8,7 @@ import { AddFlow } from './Add';
 import { ProfileForm } from './ProfileForm';
 import { getSettings } from '../lib/db';
 import { ensureNevo } from '../lib/sources';
+import { requestPersistence } from '../lib/backup';
 import { today } from '../lib/calc';
 import { mealForNow } from '../lib/log';
 import type { Meal } from '../lib/types';
@@ -20,7 +21,7 @@ export function App() {
   const [date, setDate] = useState(today());
   const [adding, setAdding] = useState<Meal | null>(null);
   const settings = useLiveQuery(getSettings, []);
-  useEffect(() => { ensureNevo().catch(() => {}); }, []); // loads bundled NEVO into IndexedDB on first run
+  useEffect(() => { ensureNevo().catch(() => {}); requestPersistence(); }, []); // loads bundled NEVO into IndexedDB on first run
 
   if (!settings) return null;
   if (!settings.profileDone) return <ProfileForm initial={settings} intro submitLabel="Start tracking" onDone={() => {}} />;

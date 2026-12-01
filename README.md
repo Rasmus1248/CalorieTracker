@@ -40,3 +40,9 @@ CSV export (log, weight, foods) is in Settings.
 
 ## Recipe generator
 Uses the Claude API straight from the browser with **your own key** (stored only on-device). Nutrition is an AI estimate, flagged as such. This is the only feature needing internet + a key.
+
+## Hosting free on an iPhone (PWA)
+`.github/workflows/pages.yml` builds and deploys to GitHub Pages on every push to `main`
+(repo Settings → Pages → Source: *GitHub Actions*). Open the `https://<user>.github.io/<repo>/` link in **Safari**,
+Share → **Add to Home Screen**. Home Screen apps are exempt from Safari's 7-day storage cap, and the app also requests
+persistent storage. Use Profile → *Save backup* occasionally (JSON incl. restore) as a safety net.
