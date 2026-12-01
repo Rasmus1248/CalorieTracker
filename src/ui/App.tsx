@@ -5,6 +5,7 @@ import { WeightPage } from './Weight';
 import { RecipesPage } from './Recipes';
 import { SettingsPage } from './Settings';
 import { AddFlow } from './Add';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ProfileForm } from './ProfileForm';
 import { getSettings } from '../lib/db';
 import { ensureNevo } from '../lib/sources';
@@ -27,10 +28,12 @@ export function App() {
   if (!settings.profileDone) return <ProfileForm initial={settings} intro submitLabel="Start tracking" onDone={() => {}} />;
   return (
     <>
-      {tab === 'today' && <TodayPage date={date} setDate={setDate} onAdd={(m) => setAdding(m)} />}
-      {tab === 'weight' && <WeightPage />}
-      {tab === 'recipes' && <RecipesPage date={date} />}
-      {tab === 'settings' && <SettingsPage />}
+      <ErrorBoundary key={tab}>
+        {tab === 'today' && <TodayPage date={date} setDate={setDate} onAdd={(m) => setAdding(m)} />}
+        {tab === 'weight' && <WeightPage />}
+        {tab === 'recipes' && <RecipesPage date={date} />}
+        {tab === 'settings' && <SettingsPage />}
+      </ErrorBoundary>
       {tab === 'today' && <button className="primary fab" aria-label="Add food" onClick={() => setAdding(mealForNow())}>+</button>}
       {adding && <AddFlow date={date} initialMeal={adding} onClose={() => setAdding(null)} />}
       <nav className="tabs"><div>{TABS.map(([k, i, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><span className="ti">{i}</span>{l}</button>)}</div></nav>

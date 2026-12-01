@@ -9,7 +9,7 @@ import type { Recipe } from '../lib/types';
 const r = Math.round;
 
 export function RecipesPage({ date }: { date: string }) {
-  const recipes = useLiveQuery(() => db.recipes.orderBy('createdAt').reverse().toArray(), [], []);
+  const recipes = useLiveQuery(async () => (await db.recipes.toArray()).sort((a, b) => b.createdAt - a.createdAt), [], []);
   const s = useSettings(); const t = useTargets();
   const [prompt, setPrompt] = useState('');
   const [draft, setDraft] = useState<Recipe | null>(null);

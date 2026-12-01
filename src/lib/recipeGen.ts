@@ -13,11 +13,14 @@ Rules: ingredient grams are raw weights; kcal/protein/fat/carbs are the TOTALS f
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': opts.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: opts.model, max_tokens: 2000, system: sys, messages: [{ role: 'user', content: `${prompt}${goal ? `\nTarget: ${goal}.` : ''}` }] }),
+    body: JSON.stringify({ model: opts.model, max_tokens: 4000, system: sys, messages: [{ role: 'user', content: `${prompt}${goal ? `\nTarget: ${goal}.` : ''}` }] }),
   });
   if (!r.ok) throw new Error(`Claude API error ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const text: string = (await r.json()).content?.find((c: any) => c.type === 'text')?.text ?? '';
-  const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  let j: any;
+  try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
+  catch { throw new Error('The model replied in an unexpected format. Please try again.'); }
+  if (!Array.isArray(j.ingredients) || !j.ingredients.length) throw new Error('The recipe came back without ingredients. Please try again.');
   return {
     name: String(j.name), servings: Math.max(1, Number(j.servings) || 1), steps: (j.steps ?? []).map(String), isSavedMeal: 0, createdAt: Date.now(),
     ingredients: (j.ingredients ?? []).map((i: any) => ({ name: String(i.name), grams: Number(i.grams) || 0,
