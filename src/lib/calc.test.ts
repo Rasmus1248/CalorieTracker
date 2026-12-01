@@ -1,0 +1,35 @@
+import { describe, it, expect } from 'vitest';
+import { formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
+
+describe('formulaTdee', () => {
+  it('matches the spec formula for men and women', () => {
+    expect(formulaTdee({ sex: 'male', age: 30, heightCm: 180, activity: 1.55 }, 80)).toBeCloseTo((800 + 1125 - 150 + 5) * 1.55);
+    expect(formulaTdee({ sex: 'female', age: 30, heightCm: 165, activity: 1.375 }, 60)).toBeCloseTo((600 + 1031.25 - 150 - 161) * 1.375);
+  });
+});
+describe('macroTargets', () => {
+  it('computes P, F, C per spec', () => {
+    const m = macroTargets(2500, 80, 2.0, 0.25);
+    expect(m.protein).toBe(160);
+    expect(m.fat).toBeCloseTo((0.25 * 2500) / 9);
+    expect(m.carbs).toBeCloseTo((2500 - 640 - 625) / 4);
+  });
+});
+describe('weight trend', () => {
+  const ws = Array.from({ length: 28 }, (_, i) => ({ date: addDays('2026-01-01', i), kg: 80 - i * 0.05 }));
+  it('moving average lags a falling series', () => {
+    const ma = movingAverage(ws, 7);
+    expect(ma[27].avg).toBeGreaterThan(ma[27].kg);
+  });
+  it('slope is exact on linear data', () => expect(weightSlope(ws)).toBeCloseTo(-0.05));
+  it('adaptive TDEE = intake + deficit implied by weight loss', () => {
+    const intake: Record<string, number> = {};
+    ws.forEach((w) => (intake[w.date] = 2000));
+    const r = adaptiveTdee(ws, intake, 2500, ws[27].date);
+    expect(r.observed).toBeCloseTo(2000 + 0.05 * 7700);
+    expect(r.confidence).toBe(1);
+  });
+  it('falls back to formula with too little data', () => {
+    expect(adaptiveTdee(ws.slice(0, 3), { '2026-01-01': 2000 }, 2500, '2026-01-03').tdee).toBe(2500);
+  });
+});

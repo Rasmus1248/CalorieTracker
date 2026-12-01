@@ -1,0 +1,90 @@
+import type { Nutrients, Settings, WeightEntry } from './types';
+
+export const ACTIVITY = [
+  { label: 'Lightly active (1–3 days/week)', f: 1.375 },
+  { label: 'Moderately active (3–5 days/week)', f: 1.55 },
+  { label: 'Very active (6–7 days/week)', f: 1.725 },
+  { label: 'Extra active (physical job + hard training)', f: 1.9 },
+] as const;
+
+/** TDEE = (10W + 6.25H − 5A + S) · f, S = +5 men / −161 women. */
+export function formulaTdee(s: Pick<Settings, 'sex' | 'age' | 'heightCm' | 'activity'>, weightKg: number): number {
+  const S = s.sex === 'male' ? 5 : -161;
+  return (10 * weightKg + 6.25 * s.heightCm - 5 * s.age + S) * s.activity;
+}
+
+export interface MacroTargets { kcal: number; protein: number; fat: number; carbs: number }
+
+/** P = ppk·W (g); F = fatPct·kcal / 9 (g); C = (kcal − 4P − 9F) / 4 (g). */
+export function macroTargets(kcal: number, weightKg: number, proteinPerKg: number, fatPct: number): MacroTargets {
+  const protein = proteinPerKg * weightKg;
+  const fat = (fatPct * kcal) / 9;
+  const carbs = Math.max(0, (kcal - 4 * protein - 9 * fat) / 4);
+  return { kcal, protein, fat, carbs };
+}
+
+export const scale = (n: Nutrients, factor: number): Nutrients => ({
+  kcal: n.kcal * factor, protein: n.protein * factor, fat: n.fat * factor, carbs: n.carbs * factor,
+});
+export const per100gToTotal = (n: Nutrients, grams: number) => scale(n, grams / 100);
+export const sumNutrients = (list: Nutrients[]): Nutrients =>
+  list.reduce((a, n) => ({ kcal: a.kcal + n.kcal, protein: a.protein + n.protein, fat: a.fat + n.fat, carbs: a.carbs + n.carbs }),
+    { kcal: 0, protein: 0, fat: 0, carbs: 0 });
+
+// ---------- dates ----------
+export const toDateStr = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const today = () => toDateStr(new Date());
+export const parseDate = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s: string, n: number) => { const d = parseDate(s); d.setDate(d.getDate() + n); return toDateStr(d); };
+export const daysBetween = (a: string, b: string) => Math.round((parseDate(b).getTime() - parseDate(a).getTime()) / 864e5);
+
+// ---------- weight trend ----------
+/** Trailing moving average over a calendar window (default 7 days), using only days that have a weigh-in. */
+export function movingAverage(weights: WeightEntry[], windowDays = 7): { date: string; kg: number; avg: number }[] {
+  const sorted = [...weights].sort((a, b) => a.date.localeCompare(b.date));
+  return sorted.map((w) => {
+    const inWin = sorted.filter((x) => { const d = daysBetween(x.date, w.date); return d >= 0 && d < windowDays; });
+    return { date: w.date, kg: w.kg, avg: inWin.reduce((s, x) => s + x.kg, 0) / inWin.length };
+  });
+}
+
+/** Least-squares slope in kg/day over the given weigh-ins. Returns null if < 2 distinct days. */
+export function weightSlope(weights: WeightEntry[]): number | null {
+  if (weights.length < 2) return null;
+  const t0 = weights[0].date;
+  const xs = weights.map((w) => daysBetween(t0, w.date));
+  const n = xs.length, mx = xs.reduce((a, b) => a + b, 0) / n, my = weights.reduce((a, w) => a + w.kg, 0) / n;
+  const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  if (den === 0) return null;
+  return xs.reduce((a, x, i) => a + (x - mx) * (weights[i].kg - my), 0) / den;
+}
+
+export const KCAL_PER_KG = 7700;
+
+export interface AdaptiveResult {
+  tdee: number;            // blended estimate
+  observed: number | null; // pure intake-vs-trend estimate
+  confidence: number;      // 0..1 weight given to observed
+  loggedDays: number; weighIns: number; slopeKgPerWeek: number | null; avgIntake: number | null;
+}
+
+/**
+ * Adaptive TDEE: observed = avgIntake − slope·7700 over the last `windowDays`.
+ * Only days with logged food count toward avg intake (a day with no logging is "unknown", not 0 kcal).
+ * Shrunk toward the formula estimate until there is enough data (needs ≥ 7 logged days & ≥ 4 weigh-ins; full trust at 21 days).
+ */
+export function adaptiveTdee(
+  weights: WeightEntry[], intakeByDate: Record<string, number>, formula: number, end: string, windowDays = 28,
+): AdaptiveResult {
+  const start = addDays(end, -(windowDays - 1));
+  const w = weights.filter((x) => x.date >= start && x.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+  const days = Object.entries(intakeByDate).filter(([d, k]) => d >= start && d <= end && k > 300);
+  const slope = weightSlope(w);
+  const base = { loggedDays: days.length, weighIns: w.length, slopeKgPerWeek: slope === null ? null : slope * 7 };
+  if (slope === null || days.length < 7 || w.length < 4) return { ...base, tdee: formula, observed: null, confidence: 0, avgIntake: null };
+  const avgIntake = days.reduce((a, [, k]) => a + k, 0) / days.length;
+  const observed = avgIntake - slope * KCAL_PER_KG;
+  const confidence = Math.min(1, (days.length - 6) / 15);
+  return { ...base, tdee: confidence * observed + (1 - confidence) * formula, observed, confidence, avgIntake };
+}
