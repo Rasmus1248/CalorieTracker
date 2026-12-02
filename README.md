@@ -15,6 +15,9 @@ First launch asks for sex, age, height, weight, training frequency and a **goal 
 Pace is limited to 1 %/week body weight when cutting (never below 1500/1200 kcal) and 0.5 %/week when bulking, with a realistic date shown.
 Daily targets are split into suggested amounts per meal (editable % in Profile). Past days are one tap away in the calendar bar on Today.
 
+## My foods
+The **Foods** tab is your own database: add foods that are missing (per 100 g, 100 ml or per portion, with slice/piece sizes, brand, barcode), edit or delete them, star favourites, or make an editable copy of any NEVO / Open Food Facts / USDA food (originals stay unchanged). Duplicate barcodes are blocked and calories are sanity-checked against the macros. Past log entries keep their own snapshot, so edits never change history.
+
 ## Fast logging
 - **Recent / favourite foods log with one tap** using the last portion you used (Undo toast, ✎ to change the portion).
 - Search is local-first and instant; online search (Open Food Facts, USDA) only runs when you press the button.

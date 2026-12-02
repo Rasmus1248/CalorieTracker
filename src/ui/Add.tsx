@@ -7,6 +7,7 @@ import { lookupBarcode, saveFood, searchLocal, searchOff, searchUsda } from '../
 import { useDayEntries, useSettings, useTargets } from './hooks';
 import { sumNutrients } from '../lib/calc';
 import { Scanner } from './Scanner';
+import { FoodForm } from './FoodForm';
 import type { Food, Meal, Recipe } from '../lib/types';
 
 const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -17,7 +18,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'search' | 'scan' | 'manual'>('search');
   const [picked, setPicked] = useState<Food | null>(null);
-  const [manualBarcode, setManualBarcode] = useState<string | undefined>();
+  const [formInit, setFormInit] = useState<Partial<Food>>({});
   const [toast, setToast] = useState<{ msg: string; undo: () => void } | null>(null);
   const [online, setOnline] = useState<Food[]>([]);
   const [busy, setBusy] = useState(false);
@@ -57,8 +58,8 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
   const pick = async (f: Food) => setPicked(f.id ? f : await saveFood(f));
   const onBarcode = async (code: string) => {
     setMode('search'); setBusy(true);
-    try { const f = await lookupBarcode(code); if (f) await pick(f); else { setManualBarcode(code); setMode('manual'); setMsg(`No match for ${code}. Add it manually once and it's remembered.`); } }
-    catch { setManualBarcode(code); setMode('manual'); setMsg('Lookup failed (offline?). Add manually.'); }
+    try { const f = await lookupBarcode(code); if (f) await pick(f); else { setFormInit({ barcode: code }); setMode('manual'); setMsg(`No match for ${code}. Add it manually once and it's remembered.`); } }
+    catch { setFormInit({ barcode: code }); setMode('manual'); setMsg('Lookup failed (offline?). Add manually.'); }
     setBusy(false);
   };
 
@@ -92,19 +93,19 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
           {online.length > 0 && <h2>Online</h2>}
           {online.map((f, i) => <FoodRow key={i} f={f} />)}
           {q.trim().length >= 2 && !busy && !online.length && <button style={{ width: '100%', marginTop: 10 }} onClick={searchOnline}>🌐 Search online (Open Food Facts{settings?.usdaKey ? ' + USDA' : ''})</button>}
-          <button className="ghost" style={{ marginTop: 6 }} onClick={() => setMode('manual')}>+ Create “{q}” manually</button>
+          <button className="ghost" style={{ marginTop: 6 }} onClick={() => { setFormInit({ name: q }); setMode('manual'); }}>+ Add “{q}” to my foods</button>
         </> : <>
           {favs.length > 0 && <><h2>Favourites</h2>{favs.map((f) => <span key={f.id} className="chip" onClick={() => quickLog(f)}>{f.name}</span>)}</>}
           {meals.length > 0 && <><h2>Saved meals & recipes</h2>{meals.map((m) => <span key={m.id} className="chip" onClick={() => quickRecipe(m)}>{m.name} · {r(recipePerServing(m).kcal)}</span>)}</>}
           <h2>Recent — tap to log instantly</h2>
           {recents.map((f) => <FoodRow key={f.id} f={f} quick />)}
           {!recents.length && <div className="mute">Nothing yet. Search, scan a barcode, or create a food — it will show up here next time.</div>}
-          <button className="ghost" style={{ marginTop: 10 }} onClick={() => setMode('manual')}>+ New food</button>
+          <button className="ghost" style={{ marginTop: 10 }} onClick={() => { setFormInit({}); setMode('manual'); }}>+ New food</button>
         </>}
       </>}
       {mode === 'scan' && <Scanner onCode={onBarcode} onCancel={() => setMode('search')} />}
-      {mode === 'manual' && <ManualFood initialName={q} barcode={manualBarcode} note={msg} onCancel={() => setMode('search')} onSaved={async (f) => { setMode('search'); setPicked(f); }} />}
-      {picked && <PortionSheet food={picked} onClose={() => setPicked(null)} onLog={async (qty, unit) => {
+      {mode === 'manual' && <FoodForm key={JSON.stringify(formInit)} initial={formInit} note={msg} onCancel={() => setMode('search')} onSaved={(f) => { setMode('search'); setPicked(f); }} />}
+      {picked && <PortionSheet food={picked} onEdit={() => { setFormInit(picked.source === 'manual' ? picked : { ...picked, id: undefined }); setPicked(null); setMode('manual'); }} onClose={() => setPicked(null)} onLog={async (qty, unit) => {
         const id = await logFood(picked, qty, unit, meal, date); setPicked(null); setQ('');
         flash(`Added ${picked.name}`, () => db.entries.delete(id));
       }} />}
@@ -113,7 +114,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
   );
 }
 
-function PortionSheet({ food, onLog, onClose }: { food: Food; onLog: (qty: number, unit: string) => void; onClose: () => void }) {
+function PortionSheet({ food, onLog, onClose, onEdit }: { food: Food; onLog: (qty: number, unit: string) => void; onClose: () => void; onEdit: () => void }) {
   const init = food.lastPortion ?? (food.servings[0] ? { qty: 1, unit: food.servings[0].label } : { qty: 100, unit: UNIT_G });
   const [qty, setQty] = useState(String(init.qty));
   const [unit, setUnit] = useState(init.unit);
@@ -142,41 +143,9 @@ function PortionSheet({ food, onLog, onClose }: { food: Food; onLog: (qty: numbe
           <div className="small mute" style={{ marginTop: 4 }}>Protein {r(n.protein)} g · Fat {r(n.fat)} g · Carbs {r(n.carbs)} g</div>
         </div>
         <div className="row"><button type="button" className="ghost" onClick={addServing}>+ slice / piece size</button>
+          <button type="button" className="ghost" onClick={onEdit}>{food.source === 'manual' ? '✎ Edit food' : 'Wrong values? Make my own'}</button>
           <button className="primary right" style={{ minWidth: 130 }} disabled={grams <= 0}>Add</button></div>
       </form>
     </div></div>
-  );
-}
-
-function ManualFood({ initialName, barcode, note, onCancel, onSaved }: { initialName: string; barcode?: string; note?: string; onCancel: () => void; onSaved: (f: Food) => void }) {
-  const [v, setV] = useState({ name: initialName, kcal: '', protein: '', fat: '', carbs: '', per: '100', serving: '', servingG: '' });
-  const set = (k: keyof typeof v) => (e: any) => setV({ ...v, [k]: e.target.value });
-  const num = (s: string) => parseFloat(s.replace(',', '.')) || 0;
-  const perG = v.per === '100' ? 100 : num(v.servingG);
-  const ok = v.name.trim() && perG > 0 && num(v.kcal) >= 0 && v.kcal !== '';
-  const save = async () => {
-    const k = 100 / perG;
-    const servings = v.serving && num(v.servingG) > 0 ? [{ label: v.serving.trim(), grams: num(v.servingG) }] : [];
-    const food: Food = { name: v.name.trim(), barcode, source: 'manual', favourite: 0, useCount: 0, servings,
-      per100g: { kcal: num(v.kcal) * k, protein: num(v.protein) * k, fat: num(v.fat) * k, carbs: num(v.carbs) * k } };
-    onSaved({ ...food, id: await db.foods.add(food) });
-  };
-  return (
-    <div>
-      <h1>New food</h1>{note && <div className="mute">{note}</div>}
-      <label>Name</label><input value={v.name} onChange={set('name')} autoFocus />
-      <label>Values are per</label>
-      <select value={v.per} onChange={set('per')}><option value="100">100 g</option><option value="s">1 portion (enter grams below)</option></select>
-      {v.per === 's' && <><label>Grams in that portion</label><input inputMode="decimal" value={v.servingG} onChange={set('servingG')} /></>}
-      <div className="grid2">
-        <div><label>Calories (kcal)</label><input inputMode="decimal" value={v.kcal} onChange={set('kcal')} /></div>
-        <div><label>Protein (g)</label><input inputMode="decimal" value={v.protein} onChange={set('protein')} /></div>
-        <div><label>Fat (g)</label><input inputMode="decimal" value={v.fat} onChange={set('fat')} /></div>
-        <div><label>Carbs (g)</label><input inputMode="decimal" value={v.carbs} onChange={set('carbs')} /></div>
-      </div>
-      {v.per === '100' && <div className="grid2"><div><label>Portion name (optional: slice, piece…)</label><input value={v.serving} onChange={set('serving')} /></div>
-        <div><label>Grams per portion</label><input inputMode="decimal" value={v.servingG} onChange={set('servingG')} /></div></div>}
-      <div className="row" style={{ marginTop: 16 }}><button onClick={onCancel}>Cancel</button><button className="primary right" disabled={!ok} onClick={save}>Save & choose portion</button></div>
-    </div>
   );
 }

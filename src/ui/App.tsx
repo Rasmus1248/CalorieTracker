@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { TodayPage } from './Today';
 import { WeightPage } from './Weight';
 import { RecipesPage } from './Recipes';
+import { FoodsPage } from './Foods';
 import { SettingsPage } from './Settings';
 import { AddFlow } from './Add';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -14,8 +15,8 @@ import { today } from '../lib/calc';
 import { mealForNow } from '../lib/log';
 import type { Meal } from '../lib/types';
 
-type Tab = 'today' | 'weight' | 'recipes' | 'settings';
-const TABS: [Tab, string, string][] = [['today', '🍽', 'Today'], ['weight', '⚖️', 'Weight'], ['recipes', '📖', 'Recipes'], ['settings', '👤', 'Profile']];
+type Tab = 'today' | 'weight' | 'recipes' | 'foods' | 'settings';
+const TABS: [Tab, string, string][] = [['today', '🍽', 'Today'], ['weight', '⚖️', 'Weight'], ['recipes', '📖', 'Recipes'], ['foods', '🥫', 'Foods'], ['settings', '👤', 'Profile']];
 
 export function App() {
   const [tab, setTab] = useState<Tab>('today');
@@ -32,6 +33,7 @@ export function App() {
         {tab === 'today' && <TodayPage date={date} setDate={setDate} onAdd={(m) => setAdding(m)} />}
         {tab === 'weight' && <WeightPage />}
         {tab === 'recipes' && <RecipesPage date={date} />}
+        {tab === 'foods' && <FoodsPage />}
         {tab === 'settings' && <SettingsPage />}
       </ErrorBoundary>
       {tab === 'today' && <button className="primary fab" aria-label="Add food" onClick={() => setAdding(mealForNow())}>+</button>}
