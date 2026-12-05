@@ -19,7 +19,7 @@ Daily targets are split into suggested amounts per meal (editable % in Profile).
 The **Foods** tab is your own database: add foods that are missing (per 100 g, 100 ml or per portion, with slice/piece sizes, brand, barcode), edit or delete them, star favourites, or make an editable copy of any NEVO / Open Food Facts / USDA food (originals stay unchanged). Duplicate barcodes are blocked and calories are sanity-checked against the macros. Past log entries keep their own snapshot, so edits never change history.
 
 ## Recipe builder
-Recipes → **+ Build your own**: search any food (NEVO, your own, favourites, online), set grams, and the nutrition is summed live. Pick the meal and it suggests how many equal servings (and grams each) land closest to that meal's calorie/protein target, plus the exact grams of the finished dish for the target kcal; enter the cooked weight to account for water loss. Saved recipes show up as one-tap chips when logging, and can be edited later. AI-generated recipes can be opened in the same builder ("Edit & portion").
+Recipes → **+ Build your own**: search or 📷 scan any food (NEVO, your own, favourites, online), set grams, and the nutrition is summed live. Pick the meal and it suggests how many equal servings (and grams each) land closest to that meal's calorie/protein target, plus the exact grams of the finished dish for the target kcal; enter the cooked weight to account for water loss. Saved recipes show up as one-tap chips when logging, and can be edited later. AI-generated recipes can be opened in the same builder ("Edit & portion").
 
 ## Fast logging
 - **Recent / favourite foods log with one tap** using the last portion you used (Undo toast, ✎ to change the portion).

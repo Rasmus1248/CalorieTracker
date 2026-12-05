@@ -3,7 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { per100gToTotal, suggestPortion, sumNutrients } from '../lib/calc';
 import { gramsFor, mealForNow } from '../lib/log';
-import { saveFood, searchLocal, searchOff, searchUsda } from '../lib/sources';
+import { lookupBarcode, saveFood, searchLocal, searchOff, searchUsda } from '../lib/sources';
+import { Scanner } from './Scanner';
 import { FoodForm } from './FoodForm';
 import { useSettings, useTargets } from './hooks';
 import type { Food, Meal, Nutrients, Recipe } from '../lib/types';
@@ -29,7 +30,8 @@ export function RecipeBuilder({ initial, onClose }: { initial?: Recipe; onClose:
   const [q, setQ] = useState('');
   const [online, setOnline] = useState<Food[]>([]);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [createInit, setCreateInit] = useState<Partial<Food> | null>(null); // non-null => food form is open
+  const [scanning, setScanning] = useState(false);
   const lastRow = useRef<HTMLInputElement>(null);
 
   const favs = useLiveQuery(() => db.foods.where('favourite').equals(1).toArray(), [], []);
@@ -68,7 +70,15 @@ export function RecipeBuilder({ initial, onClose }: { initial?: Recipe; onClose:
     onClose(true);
   };
 
-  if (creating) return <div className="full"><div><FoodForm initial={{ name: q }} onCancel={() => setCreating(false)} onSaved={async (f) => { setCreating(false); await add(f); }} /></div></div>;
+  const onBarcode = async (code: string) => {
+    setScanning(false); setBusy(true); setMsg('');
+    try { const f = await lookupBarcode(code); if (f) await add(f); else { setMsg(`No match for ${code}. Add it once and it's remembered.`); setCreateInit({ barcode: code }); } }
+    catch { setMsg('Lookup failed (offline?). Add it manually.'); setCreateInit({ barcode: code }); }
+    setBusy(false);
+  };
+
+  if (scanning) return <div className="full"><div><div className="row" style={{ paddingTop: 12 }}><h1 style={{ margin: 0 }}>Scan an ingredient</h1></div><Scanner onCode={onBarcode} onCancel={() => setScanning(false)} /></div></div>;
+  if (createInit) return <div className="full"><div><FoodForm initial={createInit} note={msg} onCancel={() => setCreateInit(null)} onSaved={async (f) => { setCreateInit(null); await add(f); }} /></div></div>;
 
   const FoodRow = ({ f }: { f: Food }) => (
     <div className="item row" onClick={() => add(f)} style={{ cursor: 'pointer' }}>
@@ -92,17 +102,21 @@ export function RecipeBuilder({ initial, onClose }: { initial?: Recipe; onClose:
           </div>))}
       </div>}
 
-      <input type="search" placeholder="Search a food to add…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!initial} />
+      <div className="row">
+        <input type="search" placeholder="Search a food to add…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!initial} />
+        <button onClick={() => setScanning(true)} aria-label="Scan barcode">📷</button>
+      </div>
+      {!q.trim() && (busy || msg) && <div className="mute" style={{ marginTop: 6 }}>{busy ? 'Looking up…' : msg}</div>}
       {q.trim() ? <>
         {local.map((f) => <FoodRow key={f.id} f={f} />)}
         {online.length > 0 && <h2>Online</h2>}{online.map((f, i) => <FoodRow key={i} f={f} />)}
         {busy && <div className="mute">Searching…</div>}{msg && <div className="mute">{msg}</div>}
         {q.trim().length >= 2 && !busy && !online.length && <button style={{ width: '100%', marginTop: 8 }} onClick={searchOnline}>🌐 Search online</button>}
-        <button className="ghost" onClick={() => setCreating(true)}>+ Add “{q}” to my foods</button>
+        <button className="ghost" onClick={() => setCreateInit({ name: q })}>+ Add “{q}” to my foods</button>
       </> : <>
         {favs.length > 0 && <div style={{ marginTop: 10 }}>{favs.map((f) => <span key={f.id} className="chip" onClick={() => add(f)}>{f.name}</span>)}</div>}
         {recents.length > 0 && <><h2>Recent</h2>{recents.map((f) => <FoodRow key={f.id} f={f} />)}</>}
-        <button className="ghost" onClick={() => setCreating(true)}>+ New food</button>
+        <button className="ghost" onClick={() => setCreateInit({ name: q })}>+ New food</button>
       </>}
 
       {rows.length > 0 && <>
