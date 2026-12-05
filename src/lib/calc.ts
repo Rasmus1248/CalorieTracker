@@ -130,3 +130,30 @@ export function mealTargets(daily: MacroTotals, split: Record<Meal, number>): Re
   return out;
 }
 type MacroTotals = { kcal: number; protein: number; fat: number; carbs: number };
+
+// ---------- recipe portioning ----------
+export interface PortionSuggestion {
+  servings: number;            // how many equal portions to split the dish into
+  perServing: Nutrients;
+  gramsPerServing: number;     // of the finished dish
+  exactGrams: number;          // grams of the finished dish that hit the meal's kcal target exactly
+  exactNutrients: Nutrients;
+}
+
+/**
+ * Suggest the best number of equal servings so one serving lands closest to the meal target (calories first; falling
+ * short of the protein target is penalised). Also gives the exact amount of finished dish that equals the kcal target.
+ */
+export function suggestPortion(total: Nutrients, target: Nutrients, dishGrams: number): PortionSuggestion {
+  let best = 1, bestScore = Infinity;
+  if (target.kcal > 0 && total.kcal > 0) {
+    for (let n = 1; n <= 24; n++) {
+      const kcalErr = Math.abs(total.kcal / n - target.kcal) / target.kcal;
+      const protShort = target.protein > 0 ? Math.max(0, target.protein - total.protein / n) / target.protein : 0;
+      const score = kcalErr + 0.5 * protShort;
+      if (score < bestScore - 1e-9) { bestScore = score; best = n; }
+    }
+  }
+  const f = target.kcal > 0 && total.kcal > 0 ? Math.min(1, target.kcal / total.kcal) : 1;
+  return { servings: best, perServing: scale(total, 1 / best), gramsPerServing: dishGrams / best, exactGrams: dishGrams * f, exactNutrients: scale(total, f) };
+}

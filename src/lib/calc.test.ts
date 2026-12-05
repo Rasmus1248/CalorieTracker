@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { goalPlan, mealTargets, formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
+import { suggestPortion, goalPlan, mealTargets, formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
 
 describe('formulaTdee', () => {
   it('matches the spec formula for men and women', () => {
@@ -56,5 +56,25 @@ describe('mealTargets', () => {
   it('splits and normalises', () => {
     const m = mealTargets({ kcal: 2000, protein: 150, fat: 60, carbs: 200 }, { breakfast: 1, lunch: 1, dinner: 2, snack: 0 });
     expect(m.dinner.kcal).toBe(1000); expect(m.breakfast.protein).toBe(37.5);
+  });
+});
+
+describe('suggestPortion', () => {
+  const target = { kcal: 650, protein: 45, fat: 20, carbs: 70 };
+  it('splits a big dish into the number of servings closest to the target', () => {
+    const p = suggestPortion({ kcal: 2000, protein: 150, fat: 60, carbs: 220 }, target, 1500);
+    expect(p.servings).toBe(3); expect(p.perServing.kcal).toBeCloseTo(666.7, 0); expect(p.gramsPerServing).toBe(500);
+  });
+  it('exact grams hit the kcal target', () => {
+    const p = suggestPortion({ kcal: 2000, protein: 150, fat: 60, carbs: 220 }, target, 1500);
+    expect(p.exactGrams).toBeCloseTo(1500 * 0.325); expect(p.exactNutrients.kcal).toBeCloseTo(650);
+  });
+  it('one serving when the whole dish is smaller than a meal', () => {
+    const p = suggestPortion({ kcal: 400, protein: 30, fat: 10, carbs: 50 }, target, 500);
+    expect(p.servings).toBe(1); expect(p.exactGrams).toBe(500);
+  });
+  it('prefers more protein when calories tie', () => {
+    // 1300 kcal: 2 servings = 650 each. protein 60 total => 30/serving (short) vs 1 serving => 1300 kcal (way over)
+    expect(suggestPortion({ kcal: 1300, protein: 100, fat: 40, carbs: 140 }, target, 800).servings).toBe(2);
   });
 });

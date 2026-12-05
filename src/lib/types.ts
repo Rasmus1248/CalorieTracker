@@ -35,13 +35,14 @@ export interface Entry {
 }
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
-export interface RecipeIngredient { name: string; grams: number; foodId?: number; nutrients: Nutrients }
+export interface RecipeIngredient { name: string; grams: number; foodId?: number; per100g?: Nutrients; nutrients: Nutrients }
 export interface Recipe {
   id?: number;
   name: string;
   servings: number;
   ingredients: RecipeIngredient[];
   steps: string[];
+  cookedGrams?: number;    // weight of the finished dish (water loss), defaults to the raw ingredient total
   notes?: string;          // short chef's note: why it fits the goals, swaps
   isSavedMeal: 0 | 1;      // saved meal = quick bundle w/o steps
   createdAt: number;
