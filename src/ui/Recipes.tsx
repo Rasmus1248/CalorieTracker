@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { generateRecipe, hasRecipeKey } from '../lib/recipeGen';
-import { logRecipe, mealForNow, recipePerServing } from '../lib/log';
+import { logRecipeGrams, mealForNow, recipeDishGrams, recipePerServing } from '../lib/log';
+import { RecipePortion } from './RecipePortion';
 import { useDayEntries, useSettings, useTargets } from './hooks';
 import { sumNutrients } from '../lib/calc';
 import { RecipeBuilder } from './RecipeBuilder';
@@ -21,6 +22,7 @@ export function RecipesPage({ date }: { date: string }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [toast, setToast] = useState('');
+  const [logging, setLogging] = useState<Recipe | null>(null);
   const [building, setBuilding] = useState<{ initial?: Recipe } | null>(null);
 
   const gen = async () => {
@@ -32,7 +34,7 @@ export function RecipesPage({ date }: { date: string }) {
     catch (e: any) { setErr(e.message ?? 'Failed'); }
     setBusy(false);
   };
-  const add = async (rc: Recipe) => { await logRecipe(rc, 1, mealForNow(), date); setToast(`Logged 1 serving of ${rc.name}`); setTimeout(() => setToast(''), 2500); };
+  const add = async (rc: Recipe, grams: number) => { await logRecipeGrams(rc, grams, mealForNow(), date); setLogging(null); setToast(`Logged ${Math.round(grams)} g of ${rc.name}`); setTimeout(() => setToast(''), 2500); };
 
   const View = ({ rc, saved }: { rc: Recipe; saved: boolean }) => {
     const p = recipePerServing(rc);
@@ -47,7 +49,7 @@ export function RecipesPage({ date }: { date: string }) {
       </>}
       <div className="row" style={{ marginTop: 8 }}>
         {saved ? <><button className="ghost" onClick={() => setOpen(open === rc.id ? null : rc.id!)}>{open === rc.id ? 'Hide' : 'Details'}</button>
-          <button className="ghost" onClick={() => setBuilding({ initial: rc })}>Edit</button><button className="ghost danger" onClick={() => confirm(`Delete “${rc.name}”?`) && db.recipes.delete(rc.id!)}>Delete</button><button className="primary right" onClick={() => add(rc)}>Log 1 serving</button></>
+          <button className="ghost" onClick={() => setBuilding({ initial: rc })}>Edit</button><button className="ghost danger" onClick={() => confirm(`Delete “${rc.name}”?`) && db.recipes.delete(rc.id!)}>Delete</button><button className="primary right" onClick={() => setLogging(rc)} disabled={recipeDishGrams(rc) <= 0}>Log…</button></>
           : <><button className="ghost" onClick={() => setDraft(null)}>Discard</button><button className="ghost" onClick={() => setBuilding({ initial: rc })}>Edit & portion</button><button className="primary right" onClick={async () => { await db.recipes.add(rc); setDraft(null); }}>Save recipe</button></>}
       </div></div>;
   };
@@ -69,6 +71,7 @@ export function RecipesPage({ date }: { date: string }) {
       <h2>Saved</h2>
       {recipes.map((rc) => <View key={rc.id} rc={rc} saved />)}
       {!recipes.length && <div className="mute">No saved recipes yet.</div>}
+      {logging && <RecipePortion recipe={logging} targetKcal={t?.meals[mealForNow()].kcal} onClose={() => setLogging(null)} onLog={(g) => add(logging, g)} />}
       {building && <RecipeBuilder initial={building.initial} onClose={(saved) => { if (saved && building.initial && !building.initial.id) setDraft(null); setBuilding(null); }} />}
       {toast && <div className="toast">{toast}</div>}
     </>

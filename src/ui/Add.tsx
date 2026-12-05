@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { per100gToTotal } from '../lib/calc';
-import { UNIT_G, gramsFor, logFood, logRecipe, recipePerServing } from '../lib/log';
+import { UNIT_G, gramsFor, logFood, logRecipe, logRecipeGrams, recipeDishGrams, recipePerServing } from '../lib/log';
+import { RecipePortion } from './RecipePortion';
 import { lookupBarcode, saveFood, searchLocal, searchOff, searchUsda } from '../lib/sources';
 import { useDayEntries, useSettings, useTargets } from './hooks';
 import { sumNutrients } from '../lib/calc';
@@ -18,6 +19,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'search' | 'scan' | 'manual'>('search');
   const [picked, setPicked] = useState<Food | null>(null);
+  const [pickedRecipe, setPickedRecipe] = useState<Recipe | null>(null);
   const [formInit, setFormInit] = useState<Partial<Food>>({});
   const [toast, setToast] = useState<{ msg: string; undo: () => void } | null>(null);
   const [online, setOnline] = useState<Food[]>([]);
@@ -44,7 +46,18 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
     const id = await logFood(f, p.qty, p.unit, meal, date);
     flash(`Added ${f.name} · ${r(per100gToTotal(f.per100g, gramsFor(f, p.qty, p.unit)).kcal)} kcal`, () => db.entries.delete(id));
   };
-  const quickRecipe = async (rc: Recipe) => { const id = await logRecipe(rc, 1, meal, date); flash(`Added ${rc.name}`, () => db.entries.delete(id)); };
+  /** ONE TAP: your last amount of that recipe (in grams), or 1 serving the first time. */
+  const quickRecipe = async (rc: Recipe) => {
+    const id = rc.lastGrams && recipeDishGrams(rc) > 0 ? await logRecipeGrams(rc, rc.lastGrams, meal, date) : await logRecipe(rc, 1, meal, date);
+    flash(`Added ${rc.name}`, () => db.entries.delete(id));
+  };
+  const RecipeRow = ({ m }: { m: Recipe }) => (
+    <div className="item row">
+      <div className="grow" onClick={() => quickRecipe(m)} style={{ cursor: 'pointer' }}>
+        <div className="ell">📖 {m.name}</div>
+        <div className="mute small">{r(recipePerServing(m).kcal)} kcal/serving · P {r(recipePerServing(m).protein)}{m.lastGrams ? ` · last: ${r(m.lastGrams)} g` : ''}</div></div>
+      <button className="ghost" onClick={() => setPickedRecipe(m)} aria-label="choose amount in grams">✎</button>
+    </div>);
 
   const searchOnline = async () => {
     setBusy(true); setMsg('');
@@ -89,6 +102,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
         {busy && <div className="mute">Searching…</div>}
         {msg && <div className="mute" style={{ margin: '6px 0' }}>{msg}</div>}
         {q.trim() ? <>
+          {meals.filter((m) => m.name.toLowerCase().includes(q.trim().toLowerCase())).map((m) => <RecipeRow key={'r' + m.id} m={m} />)}
           {local.map((f) => <FoodRow key={f.id} f={f} />)}
           {online.length > 0 && <h2>Online</h2>}
           {online.map((f, i) => <FoodRow key={i} f={f} />)}
@@ -96,7 +110,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
           <button className="ghost" style={{ marginTop: 6 }} onClick={() => { setFormInit({ name: q }); setMode('manual'); }}>+ Add “{q}” to my foods</button>
         </> : <>
           {favs.length > 0 && <><h2>Favourites</h2>{favs.map((f) => <span key={f.id} className="chip" onClick={() => quickLog(f)}>{f.name}</span>)}</>}
-          {meals.length > 0 && <><h2>Saved meals & recipes</h2>{meals.map((m) => <span key={m.id} className="chip" onClick={() => quickRecipe(m)}>{m.name} · {r(recipePerServing(m).kcal)}</span>)}</>}
+          {meals.length > 0 && <><h2>Saved meals & recipes</h2>{meals.map((m) => <RecipeRow key={m.id} m={m} />)}</>}
           <h2>Recent — tap to log instantly</h2>
           {recents.map((f) => <FoodRow key={f.id} f={f} quick />)}
           {!recents.length && <div className="mute">Nothing yet. Search, scan a barcode, or create a food — it will show up here next time.</div>}
@@ -109,6 +123,8 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
         const id = await logFood(picked, qty, unit, meal, date); setPicked(null); setQ('');
         flash(`Added ${picked.name}`, () => db.entries.delete(id));
       }} />}
+      {pickedRecipe && <RecipePortion recipe={pickedRecipe} targetKcal={sug ? Math.max(0, sug.kcal - got.kcal) || sug.kcal : undefined} onClose={() => setPickedRecipe(null)}
+        onLog={async (g) => { const id = await logRecipeGrams(pickedRecipe, g, meal, date); setPickedRecipe(null); flash(`Added ${pickedRecipe.name}`, () => db.entries.delete(id)); }} />}
       {toast && <div className="toast">{toast.msg}<button onClick={() => { toast.undo(); setToast(null); }}>Undo</button></div>}
     </div></div>
   );

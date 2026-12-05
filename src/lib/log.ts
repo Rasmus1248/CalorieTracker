@@ -1,5 +1,5 @@
 import { db } from './db';
-import { per100gToTotal, scale } from './calc';
+import { per100gToTotal, scale, sumNutrients } from './calc';
 import type { Entry, Food, Meal, Recipe } from './types';
 
 export const UNIT_G = 'g';
@@ -29,6 +29,20 @@ export const recipePerServing = (r: Recipe) => {
   const t = r.ingredients.reduce((a, i) => ({ kcal: a.kcal + i.nutrients.kcal, protein: a.protein + i.nutrients.protein, fat: a.fat + i.nutrients.fat, carbs: a.carbs + i.nutrients.carbs }), { kcal: 0, protein: 0, fat: 0, carbs: 0 });
   return scale(t, 1 / Math.max(1, r.servings));
 };
+
+/** Weight of the finished dish: the cooked weight if given, else the sum of ingredient weights. */
+export const recipeDishGrams = (r: Recipe) => r.cookedGrams ?? r.ingredients.reduce((a, i) => a + i.grams, 0);
+export const recipeTotal = (r: Recipe) => sumNutrients(r.ingredients.map((i) => i.nutrients));
+/** Average nutrients of the dish per 100 g. */
+export const recipePer100g = (r: Recipe) => { const g = recipeDishGrams(r); return g > 0 ? scale(recipeTotal(r), 100 / g) : null; };
+
+/** Log an amount of the finished dish in grams; nutrients = dish average × grams. */
+export async function logRecipeGrams(r: Recipe, grams: number, meal: Meal, date: string): Promise<number> {
+  const per100 = recipePer100g(r)!;
+  const id = await db.entries.add({ date, meal, createdAt: Date.now(), name: r.name, grams, qty: grams, unit: UNIT_G, nutrients: per100gToTotal(per100, grams) });
+  if (r.id) await db.recipes.update(r.id, { lastGrams: grams });
+  return id;
+}
 
 export async function logRecipe(r: Recipe, servings: number, meal: Meal, date: string): Promise<number> {
   const n = scale(recipePerServing(r), servings);
