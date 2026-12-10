@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { per100gToTotal } from '../lib/calc';
-import { UNIT_G, gramsFor, logFood, logRecipe, logRecipeGrams, recipeDishGrams, recipePerServing } from '../lib/log';
+import { UNIT_G, gramsFor, logFood, logRecipeGrams, recipePerServing } from '../lib/log';
 import { RecipePortion } from './RecipePortion';
 import { lookupBarcode, saveFood, searchLocal, searchOff, searchUsda } from '../lib/sources';
 import { useDayEntries, useSettings, useTargets } from './hooks';
 import { sumNutrients } from '../lib/calc';
 import { Scanner } from './Scanner';
 import { FoodForm } from './FoodForm';
+import { CookedConverter } from './CookedConverter';
 import type { Food, Meal, Recipe } from '../lib/types';
 
 const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -19,6 +20,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'search' | 'scan' | 'manual'>('search');
   const [picked, setPicked] = useState<Food | null>(null);
+  const [cooking, setCooking] = useState(false);
   const [pickedRecipe, setPickedRecipe] = useState<Recipe | null>(null);
   const [formInit, setFormInit] = useState<Partial<Food>>({});
   const [toast, setToast] = useState<{ msg: string; undo: () => void } | null>(null);
@@ -46,17 +48,13 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
     const id = await logFood(f, p.qty, p.unit, meal, date);
     flash(`Added ${f.name} · ${r(per100gToTotal(f.per100g, gramsFor(f, p.qty, p.unit)).kcal)} kcal`, () => db.entries.delete(id));
   };
-  /** ONE TAP: your last amount of that recipe (in grams), or 1 serving the first time. */
-  const quickRecipe = async (rc: Recipe) => {
-    const id = rc.lastGrams && recipeDishGrams(rc) > 0 ? await logRecipeGrams(rc, rc.lastGrams, meal, date) : await logRecipe(rc, 1, meal, date);
-    flash(`Added ${rc.name}`, () => db.entries.delete(id));
-  };
+  /** Recipes are logged by grams of the finished dish: tap opens the amount box, prefilled with your last amount. */
   const RecipeRow = ({ m }: { m: Recipe }) => (
-    <div className="item row">
-      <div className="grow" onClick={() => quickRecipe(m)} style={{ cursor: 'pointer' }}>
+    <div className="item row" onClick={() => setPickedRecipe(m)} style={{ cursor: 'pointer' }}>
+      <div className="grow">
         <div className="ell">📖 {m.name}</div>
         <div className="mute small">{r(recipePerServing(m).kcal)} kcal/serving · P {r(recipePerServing(m).protein)}{m.lastGrams ? ` · last: ${r(m.lastGrams)} g` : ''}</div></div>
-      <button className="ghost" onClick={() => setPickedRecipe(m)} aria-label="choose amount in grams">✎</button>
+      <span className="ghost" style={{ color: 'var(--accent)' }}>g ›</span>
     </div>);
 
   const searchOnline = async () => {
@@ -110,11 +108,11 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
           <button className="ghost" style={{ marginTop: 6 }} onClick={() => { setFormInit({ name: q }); setMode('manual'); }}>+ Add “{q}” to my foods</button>
         </> : <>
           {favs.length > 0 && <><h2>Favourites</h2>{favs.map((f) => <span key={f.id} className="chip" onClick={() => quickLog(f)}>{f.name}</span>)}</>}
-          {meals.length > 0 && <><h2>Saved meals & recipes</h2>{meals.map((m) => <RecipeRow key={m.id} m={m} />)}</>}
+          {meals.length > 0 && <><h2>Saved meals & recipes · enter grams</h2>{meals.map((m) => <RecipeRow key={m.id} m={m} />)}</>}
           <h2>Recent — tap to log instantly</h2>
           {recents.map((f) => <FoodRow key={f.id} f={f} quick />)}
           {!recents.length && <div className="mute">Nothing yet. Search, scan a barcode, or create a food — it will show up here next time.</div>}
-          <button className="ghost" style={{ marginTop: 10 }} onClick={() => { setFormInit({}); setMode('manual'); }}>+ New food</button>
+          <div className="row"><button className="ghost" onClick={() => { setFormInit({}); setMode('manual'); }}>+ New food</button><button className="ghost" onClick={() => setCooking(true)}>🍚 Dry → cooked</button></div>
         </>}
       </>}
       {mode === 'scan' && <Scanner onCode={onBarcode} onCancel={() => setMode('search')} />}
@@ -123,6 +121,7 @@ export function AddFlow({ date, initialMeal, onClose }: { date: string; initialM
         const id = await logFood(picked, qty, unit, meal, date); setPicked(null); setQ('');
         flash(`Added ${picked.name}`, () => db.entries.delete(id));
       }} />}
+      {cooking && <CookedConverter onClose={() => setCooking(false)} onSaved={(f) => { setCooking(false); setPicked(f); }} />}
       {pickedRecipe && <RecipePortion recipe={pickedRecipe} targetKcal={sug ? Math.max(0, sug.kcal - got.kcal) || sug.kcal : undefined} onClose={() => setPickedRecipe(null)}
         onLog={async (g) => { const id = await logRecipeGrams(pickedRecipe, g, meal, date); setPickedRecipe(null); flash(`Added ${pickedRecipe.name}`, () => db.entries.delete(id)); }} />}
       {toast && <div className="toast">{toast.msg}<button onClick={() => { toast.undo(); setToast(null); }}>Undo</button></div>}
@@ -153,6 +152,7 @@ function PortionSheet({ food, onLog, onClose, onEdit }: { food: Food; onLog: (qt
           <input type="text" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus onFocus={(e) => e.target.select()} />
           <select value={unit} onChange={(e) => { setUnit(e.target.value); if (e.target.value === UNIT_G && unit !== UNIT_G) setQty(String(r(grams) || 100)); }}>{units.map((u) => <option key={u}>{u}</option>)}</select>
         </div>
+        {food.cookedFrom && unit === UNIT_G && grams > 0 && <div className="mute small" style={{ marginTop: 6 }}>Cooked food: {r(grams)} g ≈ {r((grams * food.cookedFrom.dryGrams) / food.cookedFrom.cookedGrams)} g of dry {food.cookedFrom.name.toLowerCase()}.</div>}
         {unit === UNIT_G && <div style={{ marginTop: 8 }}>{[50, 100, 150, 200, 250].map((g) => <span key={g} className="chip" onClick={() => setQty(String(g))}>{g} g</span>)}</div>}
         <div className="card" style={{ background: 'var(--accent-soft)', border: 'none', marginTop: 10 }}>
           <div className="big">{r(n.kcal)} <span className="mute" style={{ fontSize: '1rem', fontWeight: 400 }}>kcal · {r(grams)} g</span></div>

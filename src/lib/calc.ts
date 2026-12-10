@@ -157,3 +157,14 @@ export function suggestPortion(total: Nutrients, target: Nutrients, dishGrams: n
   const f = target.kcal > 0 && total.kcal > 0 ? Math.min(1, target.kcal / total.kcal) : 1;
   return { servings: best, perServing: scale(total, 1 / best), gramsPerServing: dishGrams / best, exactGrams: dishGrams * f, exactNutrients: scale(total, f) };
 }
+
+// ---------- dry/raw -> cooked conversion ----------
+/**
+ * Cooking changes weight (water in or out) but not the nutrients. If `dryGrams` of food weigh `cookedGrams` afterwards,
+ * the cooked food has per-100 g values of dry × dryGrams / cookedGrams.
+ */
+export function cookedPer100g(dryPer100g: Nutrients, dryGrams: number, cookedGrams: number): Nutrients {
+  return cookedGrams > 0 ? scale(dryPer100g, dryGrams / cookedGrams) : { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+}
+/** How many grams of dry food are in `cookedEaten` grams of the cooked food. */
+export const dryEquivalent = (cookedEaten: number, dryGrams: number, cookedGrams: number) => (cookedGrams > 0 ? (cookedEaten * dryGrams) / cookedGrams : 0);

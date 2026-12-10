@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { suggestPortion, goalPlan, mealTargets, formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
+import { cookedPer100g, dryEquivalent, per100gToTotal, suggestPortion, goalPlan, mealTargets, formulaTdee, macroTargets, movingAverage, weightSlope, adaptiveTdee, addDays } from './calc';
 
 describe('formulaTdee', () => {
   it('matches the spec formula for men and women', () => {
@@ -77,4 +77,21 @@ describe('suggestPortion', () => {
     // 1300 kcal: 2 servings = 650 each. protein 60 total => 30/serving (short) vs 1 serving => 1300 kcal (way over)
     expect(suggestPortion({ kcal: 1300, protein: 100, fat: 40, carbs: 140 }, target, 800).servings).toBe(2);
   });
+});
+
+describe('dry to cooked', () => {
+  const dryRice = { kcal: 360, protein: 7, fat: 0.6, carbs: 79 };
+  it('100 g dry -> 300 g cooked gives a third of the density', () => {
+    const c = cookedPer100g(dryRice, 100, 300);
+    expect(c.kcal).toBeCloseTo(120); expect(c.protein).toBeCloseTo(7 / 3);
+  });
+  it('eating all the cooked rice equals the nutrients of the dry rice put in', () => {
+    const c = cookedPer100g(dryRice, 100, 300);
+    expect(per100gToTotal(c, 300).kcal).toBeCloseTo(360);
+    expect(per100gToTotal(c, 150).kcal).toBeCloseTo(180); // half the pot
+  });
+  it('works for foods that lose weight (raw 100 g chicken -> 70 g)', () => {
+    expect(cookedPer100g({ kcal: 110, protein: 23, fat: 1.5, carbs: 0 }, 100, 70).protein).toBeCloseTo(32.86, 1);
+  });
+  it('dry equivalent of what was eaten', () => expect(dryEquivalent(150, 100, 300)).toBe(50));
 });

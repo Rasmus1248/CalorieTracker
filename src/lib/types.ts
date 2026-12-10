@@ -17,7 +17,9 @@ export interface Food {
   favourite: 0 | 1;
   lastUsed?: number;       // epoch ms, for "recent"
   useCount: number;
-  lastPortion?: { qty: number; unit: string }; // prefill for one-tap logging
+  lastPortion?: { qty: number; unit: string };
+  /** Set when this food was derived from a dry/raw food: dryGrams of it became cookedGrams after cooking. */
+  cookedFrom?: { foodId?: number; name: string; dryGrams: number; cookedGrams: number }; // prefill for one-tap logging
 }
 
 /** Log entries hold a SNAPSHOT of nutrients, so editing a food never rewrites history. */

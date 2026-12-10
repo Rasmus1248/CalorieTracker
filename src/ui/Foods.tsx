@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { searchLocal } from '../lib/sources';
 import { FoodForm } from './FoodForm';
+import { CookedConverter } from './CookedConverter';
 import type { Food } from '../lib/types';
 
 const r = Math.round;
@@ -13,6 +14,7 @@ export function FoodsPage() {
   const [filter, setFilter] = useState<Filter>('mine');
   const [q, setQ] = useState('');
   const [form, setForm] = useState<Partial<Food> | null>(null);
+  const [cooking, setCooking] = useState(false);
   const list = useLiveQuery(async () => {
     if (filter === 'all') return q.trim() ? searchLocal(q, 60) : [];
     const base = filter === 'mine' ? await db.foods.filter((f) => f.source === 'manual').toArray() : await db.foods.where('favourite').equals(1).toArray();
@@ -21,11 +23,12 @@ export function FoodsPage() {
   }, [filter, q], [] as Food[]);
   const mineCount = useLiveQuery(() => db.foods.filter((f) => f.source === 'manual').count(), [], 0);
 
+  if (cooking) return <CookedConverter onClose={() => setCooking(false)} onSaved={() => { setCooking(false); setFilter('mine'); setQ(''); }} />;
   if (form) return <FoodForm key={form.id ?? 'new'} initial={form} onCancel={() => setForm(null)} onSaved={() => setForm(null)} />;
   const tag = (f: Food) => (f.source === 'nevo' ? 'NEVO' : f.source === 'off' ? 'Open Food Facts' : f.source === 'usda' ? 'USDA' : 'My food');
   return (
     <>
-      <div className="row"><h1 className="grow">Foods</h1><button className="primary" onClick={() => setForm({})}>+ New food</button></div>
+      <div className="row"><h1 className="grow">Foods</h1><button onClick={() => setCooking(true)}>🍚 Dry → cooked</button><button className="primary" onClick={() => setForm({})}>+ New food</button></div>
       <div className="seg" style={{ marginBottom: 10 }}>
         <button className={filter === 'mine' ? 'on' : ''} onClick={() => setFilter('mine')}>My foods ({mineCount})</button>
         <button className={filter === 'fav' ? 'on' : ''} onClick={() => setFilter('fav')}>★ Favourites</button>
@@ -36,7 +39,7 @@ export function FoodsPage() {
           <div key={f.id} className="item row">
             <div className="grow" onClick={() => setForm(f.source === 'manual' ? f : { ...f, id: undefined, name: f.name, source: 'manual' })} style={{ cursor: 'pointer' }}>
               <div className="ell">{f.name}{f.brand ? <span className="mute"> · {f.brand}</span> : null}</div>
-              <div className="mute small">{tag(f)} · {r(f.per100g.kcal)} kcal · P {r(f.per100g.protein)} · F {r(f.per100g.fat)} · C {r(f.per100g.carbs)} /100 g{f.servings.length ? ` · ${f.servings.map((s) => `${s.label} ${r(s.grams)} g`).join(', ')}` : ''}</div>
+              <div className="mute small">{tag(f)} · {r(f.per100g.kcal)} kcal · P {r(f.per100g.protein)} · F {r(f.per100g.fat)} · C {r(f.per100g.carbs)} /100 g{f.servings.length ? ` · ${f.servings.map((s) => `${s.label} ${r(s.grams)} g`).join(', ')}` : ''}{f.cookedFrom ? ` · cooked: ${r(f.cookedFrom.dryGrams)} g dry → ${r(f.cookedFrom.cookedGrams)} g` : ''}</div>
             </div>
             <button className="ghost" aria-label="favourite" onClick={() => db.foods.update(f.id!, { favourite: f.favourite ? 0 : 1 })}>{f.favourite ? '★' : '☆'}</button>
             {f.source === 'manual' && <button className="ghost danger" aria-label="delete" onClick={() => confirm(`Delete “${f.name}”? Past log entries keep their values.`) && db.foods.delete(f.id!)}>🗑</button>}

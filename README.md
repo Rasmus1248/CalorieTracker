@@ -21,6 +21,9 @@ The **Foods** tab is your own database: add foods that are missing (per 100 g, 1
 ## Recipe builder
 Recipes → **+ Build your own**: search or 📷 scan any food (NEVO, your own, favourites, online), set grams, and the nutrition is summed live. Pick the meal and it suggests how many equal servings (and grams each) land closest to that meal's calorie/protein target, plus the exact grams of the finished dish for the target kcal; enter the cooked weight to account for water loss. Logging a recipe lets you enter **grams of the finished dish**; nutrients are the dish's average per 100 g × your amount (chips for 1 serving, ½, 2, or your meal target). Saved recipes show up as one-tap rows when logging (repeating your last amount), and can be edited later. AI-generated recipes can be opened in the same builder ("Edit & portion").
 
+## Dry → cooked
+Foods tab (or the logging screen) → **🍚 Dry → cooked**: pick the dry/raw food, enter the dry grams you cooked and the cooked weight. It creates a cooked food with the same total nutrients spread over the new weight (e.g. 100 g dry rice → 300 g cooked = ⅓ of the density), then you just log how many grams of cooked food you ate. Works for foods that lose weight too (raw meat).
+
 ## Fast logging
 - **Recent / favourite foods log with one tap** using the last portion you used (Undo toast, ✎ to change the portion).
 - Search is local-first and instant; online search (Open Food Facts, USDA) only runs when you press the button.
